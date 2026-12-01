@@ -9,6 +9,7 @@
 /spec/
 /docs/*
 !/docs/modos-de-falla.md
+!/docs/cambios-de-versiones.md
 
 # Build outputs and future frontend dependencies.
 apps/api/bin/

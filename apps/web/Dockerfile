@@ -7,7 +7,7 @@ COPY apps/web/ apps/web/
 COPY contracts/openapi.yaml contracts/openapi.yaml
 RUN pnpm --dir apps/web run contracts && pnpm --dir apps/web build
 
-FROM golang:1.26.5-alpine3.23@sha256:622e56dbc11a8cfe87cafa2331e9a201877271cbff918af53d3be315f3da88cc AS server
+FROM golang:1.26.11-alpine3.23@sha256:23f198931d4bd83b4f5a613bd75656257ae8bf832dcbc2db80e1050b5219ca2a AS server
 COPY apps/web/server.go /src/server.go
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/web /src/server.go
 

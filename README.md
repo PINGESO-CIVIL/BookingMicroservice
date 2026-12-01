@@ -6,28 +6,40 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
 
 ## Índice
 
-- [Stack y estructura del repositorio](#stack-y-estructura-del-repositorio)
-  - [Estructura de carpetas](#estructura-de-carpetas)
-- [Guía para Desarrolladores](#guía-para-desarrolladores)
-  - [1. Tecnologías utilizadas y su rol](#1-tecnologías-utilizadas-y-su-rol)
-  - [2. ¿Qué debes descargar e instalar?](#2-qué-debes-descargar-e-instalar)
-  - [3. ¿Cómo trabajar en el repositorio?](#3-cómo-trabajar-en-el-repositorio)
-  - [4. SonarQube Cloud: Qué hace, cómo funciona y cómo ingresar](#4-sonarqube-cloud-qué-hace-cómo-funciona-y-cómo-ingresar)
-- [Comandos principales (`Makefile` y `pnpm`)](#comandos-principales-makefile-y-pnpm)
-- [Escáneres obligatorios: SonarQube y Trivy](#escáneres-obligatorios-sonarqube-y-trivy)
-- [Documentación adicional](#documentación-adicional)
+- [BookingMS · Microservicio de Agendamiento · PINGESO](#bookingms--microservicio-de-agendamiento--pingeso)
+  - [Índice](#índice)
+  - [Stack y estructura del repositorio](#stack-y-estructura-del-repositorio)
+    - [Estructura de carpetas](#estructura-de-carpetas)
+  - [Guía para Desarrolladores](#guía-para-desarrolladores)
+    - [1. Tecnologías utilizadas y su rol](#1-tecnologías-utilizadas-y-su-rol)
+      - [Backend (`apps/api/`)](#backend-appsapi)
+      - [Frontend (`apps/web/`)](#frontend-appsweb)
+      - [Base de Datos, Calidad, Seguridad y Contratos](#base-de-datos-calidad-seguridad-y-contratos)
+    - [2. ¿Qué debes descargar e instalar?](#2-qué-debes-descargar-e-instalar)
+    - [3. ¿Cómo trabajar en el repositorio?](#3-cómo-trabajar-en-el-repositorio)
+      - [Paso 1: Configuración inicial (solo la primera vez)](#paso-1-configuración-inicial-solo-la-primera-vez)
+      - [Paso 2: Levantar el entorno de desarrollo](#paso-2-levantar-el-entorno-de-desarrollo)
+      - [Paso 3: Flujo de desarrollo diario](#paso-3-flujo-de-desarrollo-diario)
+      - [Paso 4: Verificación antes de abrir un Pull Request](#paso-4-verificación-antes-de-abrir-un-pull-request)
+    - [4. SonarQube Cloud: Qué hace, cómo funciona y cómo ingresar](#4-sonarqube-cloud-qué-hace-cómo-funciona-y-cómo-ingresar)
+      - [¿Qué hace SonarQube Cloud?](#qué-hace-sonarqube-cloud)
+      - [¿Cómo ingresar a SonarQube Cloud?](#cómo-ingresar-a-sonarqube-cloud)
+  - [Comandos principales (`Makefile` y `pnpm`)](#comandos-principales-makefile-y-pnpm)
+  - [Escáneres obligatorios: SonarQube y Trivy](#escáneres-obligatorios-sonarqube-y-trivy)
+    - [Ejecución local previa a PR](#ejecución-local-previa-a-pr)
+  - [Documentación adicional](#documentación-adicional)
 
 ## Stack y estructura del repositorio
 
-| Componente             | Tecnología y Versión Exacta                                                                                      | Ubicación                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Backend**            | Go `1.26.5` (`go 1.26.0` + `toolchain go1.26.5`), Huma `v2.34.1`, pgx `v5.10.0`, sqlc `v1.29.0`, goose `v3.24.1` | `apps/api/`                              |
-| **Frontend**           | Node `22.22.0`, pnpm `10.13.1`, React `19.2.8`, TypeScript `6.0.3`, Vite `8.1.5`, Tailwind `4.3.3`               | `apps/web/`                              |
-| **Microcomponentes**   | Paquete `@pingeso-civil/agenda-ui` (`Base UI 1.6.0`, `TanStack Query 5.101.4`, `React Hook Form 7.83.0`)         | `apps/web/src/componentes/`              |
-| **Base de datos**      | PostgreSQL `17.11`                                                                                               | `docker-compose.yaml`                    |
-| **Contrato API-first** | OpenAPI 3.1.0 generado desde structs de Huma y commiteado                                                        | `contracts/openapi.yaml`                 |
-| **Contratos externos** | Cliente Go generado con `oapi-codegen v2.8.2`                                                                    | `contracts/externos/notificaciones.yaml` |
-| **Modos de falla**     | Documentación de resiliencia, idempotencia, timeouts y verificación                                              | `docs/modos-de-falla.md`                 |
+| Componente             | Tecnología y Versión Exacta                                                                                        | Ubicación                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| **Backend**            | Go `1.26.11` (`go 1.26.0` + `toolchain go1.26.11`), Huma `v2.34.1`, pgx `v5.10.0`, sqlc `v1.29.0`, goose `v3.24.1` | `apps/api/`                              |
+| **Frontend**           | Node `22.22.0`, pnpm `10.13.1`, React `19.2.8`, TypeScript `6.0.3`, Vite `8.1.6`, Tailwind `4.3.3`                 | `apps/web/`                              |
+| **Microcomponentes**   | Paquete `@pingeso-civil/agenda-ui` (`Base UI 1.6.0`, `TanStack Query 5.101.4`, `React Hook Form 7.83.0`)           | `apps/web/src/componentes/`              |
+| **Base de datos**      | PostgreSQL `17.11`                                                                                                 | `docker-compose.yaml`                    |
+| **Contrato API-first** | OpenAPI 3.1.0 generado desde structs de Huma y commiteado                                                          | `contracts/openapi.yaml`                 |
+| **Contratos externos** | Cliente Go generado con `oapi-codegen v2.8.2`                                                                      | `contracts/externos/notificaciones.yaml` |
+| **Modos de falla**     | Documentación de resiliencia, idempotencia, timeouts y verificación                                                | `docs/modos-de-falla.md`                 |
 
 ### Estructura de carpetas
 
@@ -44,7 +56,7 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
 │   │   ├── db/migrations/      # migraciones goose
 │   │   ├── db/queries/         # consultas SQL para sqlc
 │   │   ├── e2e/                # pruebas e2e + testdata/*.golden.md
-│   │   ├── Dockerfile          # golang:1.26.5-alpine3.23 -> distroless static-debian13:nonroot
+│   │   ├── Dockerfile          # golang:1.26.11-alpine3.23 -> distroless static-debian13:nonroot
 │   │   └── Dockerfile.migrate  # goose v3.24.1 sobre alpine:3.23.7
 │   └── web/
 │       ├── src/api/            # tipos OpenAPI (schema.d.ts), cliente openapi-fetch y fixtures
@@ -74,7 +86,7 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
 
 #### Backend (`apps/api/`)
 
-- **Go (`1.26.5`)**: Lenguaje principal de la API (`bookingms-api`) y del servidor estático/proxy del frontend (`apps/web/server.go`).
+- **Go (`1.26.11`)**: Lenguaje principal de la API (`bookingms-api`) y del servidor estático/proxy del frontend (`apps/web/server.go`).
 - **Huma (`v2.34.1`)**: Framework HTTP y generador del contrato **OpenAPI 3.1** directamente desde structs de Go (_API-first_).
 - **pgx (`v5.10.0`)**: Driver de PostgreSQL.
 - **sqlc (`v1.29.0`)**: Genera código Go tipado en `internal/repository/` desde `db/queries/*.sql`.
@@ -113,7 +125,7 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
 1. **Git**
 2. **Docker, Docker Compose v2 y Docker Buildx** (Docker Desktop en modo Linux en Windows).
 3. **GNU Make** (nativo en Linux/macOS; en Windows vía WSL2 o Git Bash/Make).
-4. **Go `1.26.5`**: Requerido para compilar el backend y ejecutar `sqlc`, `goose`, `oapi-codegen`, `govulncheck` y `oasdiff`.
+4. **Go `1.26.11`**: Requerido para compilar el backend y ejecutar `sqlc`, `goose`, `oapi-codegen`, `govulncheck` y `oasdiff`.
 5. **Node.js `22.22.0`**: Fijado en `.nvmrc` (`nvm use`).
 6. **pnpm `10.13.1`**:
    ```bash
