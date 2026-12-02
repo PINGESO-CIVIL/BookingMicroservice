@@ -21,9 +21,9 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
       - [Paso 2: Levantar el entorno de desarrollo](#paso-2-levantar-el-entorno-de-desarrollo)
       - [Paso 3: Flujo de desarrollo diario](#paso-3-flujo-de-desarrollo-diario)
       - [Paso 4: Verificación antes de abrir un Pull Request](#paso-4-verificación-antes-de-abrir-un-pull-request)
-    - [4. SonarQube Cloud: Qué hace, cómo funciona y cómo ingresar](#4-sonarqube-cloud-qué-hace-cómo-funciona-y-cómo-ingresar)
-      - [¿Qué hace SonarQube Cloud?](#qué-hace-sonarqube-cloud)
-      - [¿Cómo ingresar a SonarQube Cloud?](#cómo-ingresar-a-sonarqube-cloud)
+    - [4. SonarQube local: Qué hace, cómo funciona y por qué reemplazó a SonarCloud](#4-sonarqube-local-qué-hace-cómo-funciona-y-por-qué-reemplazó-a-sonarcloud)
+      - [¿Qué hace SonarQube?](#qué-hace-sonarqube)
+      - [¿Por qué se ejecuta en local y cómo usarlo?](#por-qué-se-ejecuta-en-local-y-cómo-usarlo)
   - [Comandos principales (`Makefile` y `pnpm`)](#comandos-principales-makefile-y-pnpm)
   - [Escáneres obligatorios: SonarQube y Trivy](#escáneres-obligatorios-sonarqube-y-trivy)
     - [Ejecución local previa a PR](#ejecución-local-previa-a-pr)
@@ -40,6 +40,8 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
 | **Contrato API-first** | OpenAPI 3.1.0 generado desde structs de Huma y commiteado                                                          | `contracts/openapi.yaml`                 |
 | **Contratos externos** | Cliente Go generado con `oapi-codegen v2.8.2`                                                                      | `contracts/externos/notificaciones.yaml` |
 | **Modos de falla**     | Documentación de resiliencia, idempotencia, timeouts y verificación                                                | `docs/modos-de-falla.md`                 |
+
+Según el control de seguridad de Trivy y govulncheck, algunas dependencias de paquetes y librerías tuvieron que actualizarse y no cumplen exactamente con lo solicitado en el DAS. Estos cambios los puede consultar en [cambios de versiones](docs/cambios-de-versiones.md).
 
 ### Estructura de carpetas
 
@@ -116,7 +118,7 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
 - **Dockle (`v0.4.15`)**: Auditoría de seguridad CIS de las imágenes construidas.
 - **oasdiff (`v1.35.0`)**: Bloquea cambios incompatibles (_breaking changes_) en `contracts/openapi.yaml` respecto a la rama base.
 - **Cosign (`v3.1.4`)**: Firma keyless (OIDC) de las imágenes publicadas en GHCR.
-- **SonarQube Cloud**: Análisis de calidad, bugs, vulnerabilidades, security hotspots y cobertura sobre código nuevo.
+- **SonarQube Community (local)**: Análisis de calidad, bugs, vulnerabilidades, security hotspots, duplicación y cobertura (ejecutado localmente vía Docker; ver [docs/sonar-local.md](docs/sonar-local.md)).
 
 ---
 
@@ -132,7 +134,7 @@ Microservicio genérico de reservas de recursos exclusivos de la Línea de Produ
    corepack enable && corepack prepare pnpm@10.13.1 --activate
    ```
 7. **Gitleaks `v8.30.1`**: Obligatorio en `PATH` local para el hook `pre-commit`.
-8. **Trivy `v0.76.1` y SonarScanner CLI** _(recomendados)_: Para ejecutar localmente los mismos escáneres de CI antes de abrir un PR.
+8. **Trivy `v0.76.1`**: Recomendado localmente para ejecutar el mismo escáner de dependencias, configuración e imágenes antes de abrir un PR. SonarQube corre en contenedores mediante `scripts/sonar-local.ps1` (no requiere instalar Java ni `sonar-scanner` en el equipo).
 
 ---
 
@@ -208,25 +210,22 @@ pnpm --dir apps/web run verify:swagger
 
 ---
 
-### 4. SonarQube Cloud: Qué hace, cómo funciona y cómo ingresar
+### 4. SonarQube local: Qué hace, cómo funciona y por qué reemplazó a SonarCloud
 
-#### ¿Qué hace SonarQube Cloud?
+#### ¿Qué hace SonarQube?
 
-Mientras Trivy y `govulncheck` vigilan dependencias externas y contenedores, **SonarQube Cloud** audita el código propio en `apps/api` y `apps/web/src`:
+Mientras Trivy y `govulncheck` vigilan dependencias externas y contenedores, **SonarQube** audita el código propio en `apps/api` y `apps/web/src`:
 
 - **Bugs y Vulnerabilidades** en la lógica de negocio.
 - **Code Smells** y duplicación (`< 3%`).
 - **Security Hotspots** (100% revisados).
-- **Cobertura en código nuevo** (`≥ 60%`, leída desde `reports/coverage.out` y `reports/frontend/lcov.info`).
+- **Cobertura** (`≥ 60%`, leída desde `reports/coverage.out` y `reports/frontend/lcov.info`).
 
-#### ¿Cómo ingresar a SonarQube Cloud?
+#### ¿Por qué se ejecuta en local y cómo usarlo?
 
-1. Ingresa a https://sonarcloud.io con tu cuenta de **GitHub**.
-2. Accede al proyecto de la organización:
-   - **Dashboard**: https://sonarcloud.io/project/overview?id=PINGESO-CIVIL_BookingMicroservice
-   - **Organización (`sonar.organization`)**: `pingeso-civil`
-   - **Project Key (`sonar.projectKey`)**: `PINGESO-CIVIL_BookingMicroservice`
-3. En **Administration → Analysis Method**, mantener **Automatic Analysis** desactivado para permitir el análisis desde GitHub Actions (`CI-based Analysis`) con lectura de cobertura.
+Originalmente el DAS contemplaba ejecutar **SonarQube Cloud** dentro de `.github/workflows/ci.yml`. Sin embargo, al migrar los repositorios a la organización `PINGESO-CIVIL`, la conexión con SonarCloud presentó inconvenientes con la organización y el equipo docente autorizó ejecutar una instancia local de SonarQube priorizando los resultados reales del análisis por sobre la automatización en la nube.
+
+Por ello, se retiraron los pasos de SonarCloud de `.github/workflows/ci.yml` y el análisis se ejecuta localmente con Docker Compose (`infra/sonar/compose.yaml`) y el script `scripts/sonar-local.ps1`. Consulta la guía completa de requisitos previos, ejecución y lectura de resultados en **[docs/sonar-local.md](docs/sonar-local.md)**.
 
 ## Comandos principales (`Makefile` y `pnpm`)
 
@@ -241,15 +240,15 @@ Mientras Trivy y `govulncheck` vigilan dependencias externas y contenedores, **S
 ## Escáneres obligatorios: SonarQube y Trivy
 
 - **Pipeline CI (`calidad`, `seguridad`, `imagen`)**: https://github.com/PINGESO-CIVIL/BookingMicroservice/actions/workflows/ci.yml
-- **Proyecto SonarQube Cloud**: https://sonarcloud.io/project/overview?id=PINGESO-CIVIL_BookingMicroservice
-- **GitHub Actions Secrets requeridos**: `SONAR_HOST_URL` (`https://sonarcloud.io`) y `SONAR_TOKEN`.
+- **SonarQube (instancia local)**: `http://127.0.0.1:9000` (ver guía en [docs/sonar-local.md](docs/sonar-local.md)).
 
 ### Ejecución local previa a PR
 
-**SonarQube** (con `SONAR_HOST_URL` y `SONAR_TOKEN` exportados en el entorno local):
+**SonarQube local** (levanta el servidor y corre cobertura + scanner en Docker):
 
-```bash
-sonar-scanner -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN"
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 Start
+powershell -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 Check
 ```
 
 **Trivy (`v0.76.1`)**:
@@ -268,3 +267,4 @@ trivy image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --e
 - [Backend Go y separación del mock](apps/api/README.md)
 - [Contratos OpenAPI](spec/contratos/README.md)
 - [Modos de falla](docs/modos-de-falla.md)
+- [SonarQube local](docs/sonar-local.md)
