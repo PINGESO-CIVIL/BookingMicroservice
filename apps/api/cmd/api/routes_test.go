@@ -18,15 +18,11 @@ import (
 
 func testRoutes(t *testing.T, env, docsDir string, logger *slog.Logger) http.Handler {
 	t.Helper()
-	fixtures, err := store.NewFixtures()
-	if err != nil {
-		t.Fatal(err)
-	}
 	database, err := store.OpenPostgres("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return routes(api.New(service.New(fixtures, database)), env, docsDir, logger)
+	return routes(api.New(service.New(database)), env, docsDir, logger)
 }
 
 func TestRoutesWithoutDatabase(t *testing.T) {
@@ -37,7 +33,7 @@ func TestRoutesWithoutDatabase(t *testing.T) {
 	}{
 		{"/healthz", http.StatusOK},
 		{"/readyz", http.StatusServiceUnavailable},
-		{"/api/v1/reservas", http.StatusOK},
+		{"/api/v1/reservas", http.StatusServiceUnavailable},
 	} {
 		request := httptest.NewRequest(http.MethodGet, tc.path, nil)
 		request.Header.Set("Authorization", "Bearer demo-user")

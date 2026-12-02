@@ -33,12 +33,21 @@ export function agenda(context: AgendaContext) {
     baseUrl,
     credentials: 'include',
     headers,
-    fetch: (request) =>
-      fetch(request, {
+    fetch: (request) => {
+      const next = new Request(request)
+      if (
+        !next.headers.has('X-Request-Id') &&
+        typeof crypto !== 'undefined' &&
+        'randomUUID' in crypto
+      ) {
+        next.headers.set('X-Request-Id', crypto.randomUUID())
+      }
+      return fetch(next, {
         signal: request.signal.aborted
           ? request.signal
           : AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
-      }),
+      })
+    },
   })
 }
 
@@ -53,13 +62,21 @@ export async function result<T>(
     throw new AgendaError('No pudimos conectar con Agenda.')
   })
   if (!response.ok) {
-    const detail = (
-      error as { error?: { message?: string; code?: string; requestId?: string } }
-    )?.error
+    const raw = error as {
+      detail?: string
+      title?: string
+      code?: string
+      requestId?: string
+      error?: { message?: string; code?: string; requestId?: string }
+    }
+    const legacy = raw?.error
     throw new AgendaError(
-      detail?.message ?? 'No pudimos completar la solicitud.',
-      detail?.code,
-      detail?.requestId,
+      raw?.detail ??
+        legacy?.message ??
+        raw?.title ??
+        'No pudimos completar la solicitud.',
+      raw?.code ?? legacy?.code,
+      raw?.requestId ?? legacy?.requestId,
     )
   }
   return data as T

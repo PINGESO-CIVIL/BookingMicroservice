@@ -10,6 +10,7 @@ func TestConfiguration(t *testing.T) {
 		env: "prod", databaseURL: "postgres://agenda@postgres:5432/agenda",
 		frontendURL: "https://agenda.example", jwksURL: "https://identity.example/jwks",
 		issuer: "https://identity.example", audience: "agenda", cookieName: "test-session",
+		notificationsURL: "http://notificaciones:5101",
 	}
 	if err := base.validate("8080", "America/Santiago"); err != nil {
 		t.Fatal(err)
@@ -27,6 +28,7 @@ func TestConfiguration(t *testing.T) {
 		{"AUTH_COOKIE_NAME", "8080", "America/Santiago", func(c *configuration) { c.cookieName = "" }},
 		{"BOOKING_JWT_ISSUER", "8080", "America/Santiago", func(c *configuration) { c.issuer = "" }},
 		{"BOOKING_JWT_AUDIENCE", "8080", "America/Santiago", func(c *configuration) { c.audience = "" }},
+		{"NOTIFICACIONES_URL", "8080", "America/Santiago", func(c *configuration) { c.notificationsURL = "ftp://invalid" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := base

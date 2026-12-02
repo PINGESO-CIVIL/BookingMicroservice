@@ -89,12 +89,12 @@ type Page[T Resource | Reservation] struct {
 }
 
 type ErrorResponse struct {
-	Error Error `json:"error"`
-}
-
-type Error struct {
+	Type      string        `json:"type"`
+	Title     string        `json:"title"`
+	Status    int           `json:"status"`
+	Detail    string        `json:"detail"`
+	Instance  string        `json:"instance,omitempty"`
 	Code      string        `json:"code"`
-	Message   string        `json:"message"`
 	RequestID string        `json:"requestId"`
 	Details   []ErrorDetail `json:"details,omitempty"`
 }

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -80,8 +79,10 @@ func newHuma(mux *http.ServeMux) huma.API {
 	config.OpenAPIPath, config.DocsPath, config.SchemasPath = "", "", ""
 	config.CreateHooks = nil
 	config.Formats = map[string]huma.Format{
-		"application/json":                huma.DefaultJSONFormat,
-		"application/json; charset=utf-8": huma.DefaultJSONFormat,
+		"application/json":                        huma.DefaultJSONFormat,
+		"application/json; charset=utf-8":         huma.DefaultJSONFormat,
+		"application/problem+json":                huma.DefaultJSONFormat,
+		"application/problem+json; charset=utf-8": huma.DefaultJSONFormat,
 	}
 	config.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
 		if t.Kind() == reflect.Pointer {
@@ -123,10 +124,20 @@ func registerRoutes(api huma.API, s *handler) {
 	op := operation{name: "deleteResourceClosure", admin: true}
 	huma.Register(api, humaOperation(s, "DELETE", resources+"/{id}/bloqueos/{closureId}", 204, op), func(ctx context.Context, _ *closureInput) (*struct{}, error) {
 		if _, fault := s.service.Execute(ctx, op.name, validatedInput(ctx)); fault != nil {
-			return nil, s.fault(fault)
+			return nil, s.fault(contextRequestID(ctx), contextRequestPath(ctx), fault)
 		}
 		return nil, nil
 	})
+}
+
+func contextRequestID(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+func contextRequestPath(ctx context.Context) string {
+	path, _ := ctx.Value(requestPathKey{}).(string)
+	return path
 }
 
 func configureRequest[I any](op *operation) {
@@ -159,11 +170,14 @@ func registerJSON[I, T any](api huma.API, s *handler, method, path string, statu
 	huma.Register(api, humaOperation(s, method, path, status, op), func(ctx context.Context, _ *I) (*jsonOutput[T], error) {
 		result, fault := s.service.Execute(ctx, op.name, validatedInput(ctx))
 		if fault != nil {
-			return nil, s.fault(fault)
+			return nil, s.fault(contextRequestID(ctx), contextRequestPath(ctx), fault)
 		}
 		body, ok := result.(T)
 		if !ok {
-			return nil, fmt.Errorf("unexpected response type %T for %s", result, op.name)
+			return nil, s.fault(contextRequestID(ctx), contextRequestPath(ctx), &service.Fault{
+				Code:    "INTERNAL_ERROR",
+				Message: "No se pudo completar la operación.",
+			})
 		}
 		return &jsonOutput[T]{ContentType: "application/json; charset=utf-8", Body: body}, nil
 	})

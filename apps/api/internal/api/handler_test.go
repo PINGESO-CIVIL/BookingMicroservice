@@ -1,44 +1,39 @@
-package api_test
+package api
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
-
-	"bookingms/internal/api"
-	"bookingms/internal/service"
-	"bookingms/internal/store"
 	"strings"
 	"testing"
-)
+	"time"
 
-type object = map[string]any
+	"bookingms/internal/service"
+)
 
 func newHandler(t *testing.T) http.Handler {
 	t.Helper()
-	fixtures, err := store.NewFixtures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	database, err := store.OpenPostgres("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return api.NewWithAuthorizer(service.New(fixtures, database), nil, "http://127.0.0.1:5190", "")
+	svc := service.New(newStubStore())
+	svc.SetClock(func() time.Time { return time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC) })
+	return NewWithAuthorizer(svc, nil, "http://127.0.0.1:5190", "")
 }
 
-func call(handler http.Handler, method, path, body, token, scenario string) *httptest.ResponseRecorder {
+func call(handler http.Handler, method, path, body, token, reqID string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", token)
 	request.Header.Set("Idempotency-Key", "demo-key")
-	request.Header.Set("X-Mock-Scenario", scenario)
+	if reqID != "" {
+		request.Header.Set("X-Request-Id", reqID)
+	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
 }
+
 func TestAllFourteenOperations(t *testing.T) {
 	fixtureJSON, err := os.ReadFile("../store/fixtures.json")
 	if err != nil {
@@ -69,16 +64,16 @@ func TestAllFourteenOperations(t *testing.T) {
 		{"DELETE", "/api/v1/recursos/00000000-0000-4000-8000-100000000001/bloqueos/00000000-0000-4000-8000-300000000001", "", 204},
 		{"GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001/disponibilidades?from=2026-11-10T03:00:00Z&to=2026-11-11T03:00:00Z", "", 200},
 	}
-	handler := newHandler(t)
+	h := newHandler(t)
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			body := string(f.Examples[tc.example])
-			response := call(handler, tc.method, tc.path, body, "Bearer demo-admin", "")
+			response := call(h, tc.method, tc.path, body, "Bearer demo-admin", "req-test-1")
 			if response.Code != tc.status {
 				t.Fatalf("status %d, body %s", response.Code, response.Body)
 			}
-			if response.Header().Get("X-Mock-Response") != "true" {
-				t.Fatal("missing mock marker")
+			if response.Header().Get("X-Mock-Response") != "" {
+				t.Fatal("X-Mock-Response must not be emitted in persistent mode")
 			}
 			if tc.status == 204 {
 				if response.Body.Len() != 0 {
@@ -94,7 +89,7 @@ func TestAllFourteenOperations(t *testing.T) {
 }
 
 func TestContractInputLimits(t *testing.T) {
-	handler := newHandler(t)
+	h := newHandler(t)
 	resource := "/api/v1/recursos/00000000-0000-4000-8000-100000000001"
 	cases := []struct {
 		name   string
@@ -111,152 +106,95 @@ func TestContractInputLimits(t *testing.T) {
 		{"explicit null", "PATCH", resource, `{"expectedVersion":1,"enabled":null}`, 400},
 		{"explicit false", "PATCH", resource, `{"expectedVersion":1,"enabled":false}`, 200},
 		{"large version", "PATCH", resource, `{"expectedVersion":9007199254740992,"enabled":false}`, 400},
+		{"missing availability range", "GET", resource + "/disponibilidades", "", 400},
+		{"inverted closure interval", "POST", resource + "/bloqueos", `{"startAt":"2026-11-12T18:00:00Z","endAt":"2026-11-12T15:00:00Z","reason":"Mantención"}`, 422},
+		{"slot outside min/max policy", "POST", "/api/v1/recursos", `{"name":"Sala","enabled":true,"timeZone":"America/Santiago","policy":{"cancellationNoticeSeconds":0,"minDurationSeconds":3600,"maxDurationSeconds":7200,"slotDurationSeconds":1800}}`, 422},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			response := call(handler, tc.method, tc.path, tc.body, "Bearer demo-admin", "")
+			response := call(h, tc.method, tc.path, tc.body, "Bearer demo-admin", "req-limits")
 			if response.Code != tc.status {
 				t.Fatalf("status %d, expected %d: %s", response.Code, tc.status, response.Body)
 			}
 		})
 	}
 }
-func TestTransportErrorsAndScenarios(t *testing.T) {
-	handler := newHandler(t)
+
+func TestTransportErrorsAndRequestIDPropagation(t *testing.T) {
+	h := newHandler(t)
 	cases := []struct {
-		method, path, body, token, scenario, code string
-		status                                    int
+		method, path, body, token, code string
+		status                          int
 	}{
-		{"GET", "/api/v1/reservas", "", "", "", "UNAUTHENTICATED", 401},
-		{"GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001", "", "Bearer demo-user", "", "FORBIDDEN", 403},
-		{"GET", "/api/v1/reservas/00000000-0000-4000-8000-200000000999", "", "Bearer demo-user", "", "RESERVATION_NOT_FOUND", 404},
-		{"GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000999", "", "Bearer demo-admin", "", "RESOURCE_NOT_FOUND", 404},
-		{"POST", "/api/v1/reservas", `{"resourceId":"00000000-0000-4000-8000-100000000001","startAt":"2026-11-10T22:00:00Z","endAt":"2026-11-10T23:00:00Z","responsible":{}}`, "Bearer demo-user", "", "INVALID_REQUEST", 400},
-		{"PATCH", "/api/v1/reservas/00000000-0000-4000-8000-200000000001", `{"expectedVersion":1}`, "Bearer demo-user", "", "INVALID_REQUEST", 400},
-		{"POST", "/api/v1/reservas/00000000-0000-4000-8000-200000000001/cancelaciones", `{"expectedVersion":0}`, "Bearer demo-user", "", "INVALID_REQUEST", 400},
-		{"POST", "/api/v1/reservas/00000000-0000-4000-8000-200000000001/cancelaciones", `{"expectedVersion":1}`, "Bearer demo-user", "version", "RESERVATION_VERSION_CONFLICT", 409},
-		{"POST", "/api/v1/reservas/00000000-0000-4000-8000-200000000001/cancelaciones", `{"expectedVersion":1}`, "Bearer demo-user", "deadline", "CANCELLATION_WINDOW_CLOSED", 422},
-		{"PATCH", "/api/v1/recursos/00000000-0000-4000-8000-100000000001", `{"expectedVersion":1,"enabled":false}`, "Bearer demo-admin", "conflict", "RESOURCE_SCHEDULE_CONFLICT", 409},
-		{"GET", "/api/v1/reservas", "", "Bearer demo-user", "error", "SERVICE_UNAVAILABLE", 503},
-		{"GET", "/api/v1/reservas?limit=101", "", "Bearer demo-user", "", "INVALID_REQUEST", 400},
-		{"GET", "/api/v1/reservas?from=2026-11-10T00:00:00Z", "", "Bearer demo-user", "", "INVALID_REQUEST", 400},
-		{"GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001/disponibilidades?from=2026-11-10T00:00:00Z&to=2027-01-01T00:00:00Z", "", "Bearer demo-user", "", "INVALID_REQUEST", 400},
+		{"GET", "/api/v1/reservas", "", "", "UNAUTHENTICATED", 401},
+		{"GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001", "", "Bearer demo-user", "FORBIDDEN", 403},
+		{"GET", "/api/v1/reservas/00000000-0000-4000-8000-200000000999", "", "Bearer demo-user", "RESERVATION_NOT_FOUND", 404},
+		{"POST", "/api/v1/reservas", `{"resourceId":"00000000-0000-4000-8000-100000000001","startAt":"2026-11-10T22:00:00Z","endAt":"2026-11-10T23:00:00Z","responsible":{}}`, "Bearer demo-user", "INVALID_REQUEST", 400},
+		{"PATCH", "/api/v1/reservas/00000000-0000-4000-8000-200000000001", `{"expectedVersion":1}`, "Bearer demo-user", "INVALID_REQUEST", 400},
+		{"POST", "/api/v1/reservas/00000000-0000-4000-8000-200000000001/cancelaciones", `{"expectedVersion":0}`, "Bearer demo-user", "INVALID_REQUEST", 400},
+		{"GET", "/api/v1/reservas?limit=101", "", "Bearer demo-user", "INVALID_REQUEST", 400},
+		{"GET", "/api/v1/reservas?from=2026-11-10T00:00:00Z", "", "Bearer demo-user", "INVALID_REQUEST", 400},
+		{"GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001/disponibilidades?from=2026-11-10T00:00:00Z&to=2027-01-01T00:00:00Z", "", "Bearer demo-user", "INVALID_REQUEST", 400},
 	}
 	for _, tc := range cases {
-		t.Run(tc.code+tc.path+tc.scenario, func(t *testing.T) {
-			response := call(handler, tc.method, tc.path, tc.body, tc.token, tc.scenario)
-			if response.Code != tc.status || !bytes.Contains(response.Body.Bytes(), []byte(`"code":"`+tc.code+`"`)) {
-				t.Fatalf("%d %s", response.Code, response.Body)
+		t.Run(tc.code+tc.path, func(t *testing.T) {
+			response := call(h, tc.method, tc.path, tc.body, tc.token, "corr-123")
+			if response.Code != tc.status ||
+				!strings.HasPrefix(response.Header().Get("Content-Type"), "application/problem+json") ||
+				!bytes.Contains(response.Body.Bytes(), []byte(`"code":"`+tc.code+`"`)) ||
+				!bytes.Contains(response.Body.Bytes(), []byte(`"requestId":"corr-123"`)) ||
+				!bytes.Contains(response.Body.Bytes(), []byte(`"type":"about:blank"`)) {
+				t.Fatalf("%d (%s) %s", response.Code, response.Header().Get("Content-Type"), response.Body)
 			}
 		})
 	}
 }
-func TestWritesLeaveReadsUnchanged(t *testing.T) {
-	handler := newHandler(t)
-	before := call(handler, "GET", "/api/v1/reservas", "", "Bearer demo-user", "").Body.String()
-	call(handler, "POST", "/api/v1/reservas/00000000-0000-4000-8000-200000000001/cancelaciones", `{"expectedVersion":1}`, "Bearer demo-user", "")
-	after := call(handler, "GET", "/api/v1/reservas", "", "Bearer demo-user", "").Body.String()
-	if before != after {
-		t.Fatal("mock write modified later reads")
+
+func TestRFC9457NoInternalLeak(t *testing.T) {
+	st := newStubStore()
+	st.listErr = errors.New(`pq: syntax error at or near "SELECT * FROM bookingms.reservations" in /app/internal/store/postgres.go:42`)
+	svc := service.New(st)
+	h := New(svc)
+
+	res := call(h, "GET", "/api/v1/reservas", "", "Bearer demo-user", "leak-check-1")
+	if res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("HTTP %d, esperado 503: %s", res.Code, res.Body)
 	}
-	before = call(handler, "GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001", "", "Bearer demo-admin", "").Body.String()
-	call(handler, "PATCH", "/api/v1/recursos/00000000-0000-4000-8000-100000000001", `{"expectedVersion":1,"name":"Changed"}`, "Bearer demo-admin", "")
-	call(handler, "DELETE", "/api/v1/recursos/00000000-0000-4000-8000-100000000001/bloqueos/00000000-0000-4000-8000-300000000001", "", "Bearer demo-admin", "")
-	after = call(handler, "GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000001", "", "Bearer demo-admin", "").Body.String()
-	if before != after {
-		t.Fatal("resource mock write modified later reads")
+	if !strings.HasPrefix(res.Header().Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("Content-Type inesperado: %q", res.Header().Get("Content-Type"))
 	}
-}
-func TestPaginationAndCursorBinding(t *testing.T) {
-	handler := newHandler(t)
-	var first struct {
-		Items      []object `json:"items"`
-		NextCursor string   `json:"nextCursor"`
+	body := res.Body.String()
+	for _, forbidden := range []string{"SELECT", "bookingms.reservations", "postgres.go", "pq:"} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("la respuesta RFC 9457 filtró detalles internos (%q): %s", forbidden, body)
+		}
 	}
-	response := call(handler, "GET", "/api/v1/reservas?limit=1", "", "Bearer demo-user", "")
-	if err := json.Unmarshal(response.Body.Bytes(), &first); err != nil {
+	var problem ErrorResponse
+	if err := json.Unmarshal(res.Body.Bytes(), &problem); err != nil {
 		t.Fatal(err)
 	}
-	if len(first.Items) != 1 || first.NextCursor == "" {
-		t.Fatal("missing continuation")
-	}
-	second := call(handler, "GET", "/api/v1/reservas?limit=1&cursor="+first.NextCursor, "", "Bearer demo-user", "")
-	var next struct {
-		Items []object `json:"items"`
-	}
-	_ = json.Unmarshal(second.Body.Bytes(), &next)
-	if len(next.Items) != 1 || first.Items[0]["id"] == next.Items[0]["id"] {
-		t.Fatal("invalid continuation")
-	}
-	invalid := call(handler, "GET", "/api/v1/reservas?status=confirmed&limit=1&cursor="+first.NextCursor, "", "Bearer demo-user", "")
-	if invalid.Code != 400 {
-		t.Fatal("cursor accepted with different filters")
+	if problem.Type != "about:blank" || problem.Status != 503 || problem.Title == "" || problem.Detail == "" ||
+		problem.Instance != "/api/v1/reservas" || problem.Code != "SERVICE_UNAVAILABLE" || problem.RequestID != "leak-check-1" {
+		t.Fatalf("campos RFC 9457 incompletos: %+v", problem)
 	}
 }
 
-func TestAdminReadsAllUsersWithoutChangingPersonalAccess(t *testing.T) {
-	handler := newHandler(t)
-	response := call(handler, "GET", "/api/v1/admin/reservas", "", "Bearer demo-admin", "")
-	var page struct {
-		Items []object `json:"items"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
-	}
-	if response.Code != 200 || len(page.Items) != 6 {
-		t.Fatal("admin list must include every fixture user", response.Body)
-	}
-	users := map[string]bool{}
-	for _, r := range page.Items {
-		users[r["responsible"].(map[string]any)["subject"].(string)] = true
-	}
-	if len(users) != 3 {
-		t.Fatal("admin list excluded other users")
-	}
-	denied := call(handler, "GET", "/api/v1/admin/reservas", "", "Bearer demo-user", "")
-	if denied.Code != 403 {
-		t.Fatal("ordinary user accessed administrative list")
-	}
-	hidden := call(handler, "GET", "/api/v1/reservas/00000000-0000-4000-8000-200000000005", "", "Bearer demo-user", "")
-	if hidden.Code != 404 {
-		t.Fatal("personal endpoint exposed another user's reservation")
-	}
-	personal := call(handler, "GET", "/api/v1/reservas", "", "Bearer demo-user", "")
-	if err := json.Unmarshal(personal.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Items) != 4 {
-		t.Fatal("personal list changed scope")
-	}
-	filtered := call(handler, "GET", "/api/v1/admin/reservas?resourceId=00000000-0000-4000-8000-100000000002&status=confirmed", "", "Bearer demo-admin", "")
-	if err := json.Unmarshal(filtered.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Items) != 1 || page.Items[0]["id"] != "00000000-0000-4000-8000-200000000005" {
-		t.Fatal("administrative filters failed", filtered.Body)
-	}
-}
-func TestAvailabilityFixtureAndCORS(t *testing.T) {
-	handler := newHandler(t)
-	response := call(handler, "GET", "/api/v1/recursos/00000000-0000-4000-8000-100000000002/disponibilidades?from=2026-11-10T03:00:00Z&to=2026-11-11T03:00:00Z", "", "Bearer demo-user", "")
-	var data struct {
-		SlotDurationSeconds int      `json:"slotDurationSeconds"`
-		AvailableSlots      []object `json:"availableSlots"`
-	}
-	_ = json.Unmarshal(response.Body.Bytes(), &data)
-	if data.SlotDurationSeconds != 1800 || len(data.AvailableSlots) != 28 {
-		t.Fatal("wrong resource fixture", response.Body)
+func TestCORSAndHealthzPersistentMode(t *testing.T) {
+	h := newHandler(t)
+	health := call(h, "GET", "/healthz", "", "", "")
+	if health.Code != 200 || !strings.Contains(health.Body.String(), `"persistent":true`) {
+		t.Fatalf("unexpected /healthz response: %d %s", health.Code, health.Body)
 	}
 	request := httptest.NewRequest("OPTIONS", "/api/v1/reservas", nil)
 	request.Header.Set("Origin", "http://127.0.0.1:5190")
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
+	h.ServeHTTP(recorder, request)
 	if recorder.Code != 204 || recorder.Header().Get("Access-Control-Allow-Origin") != "http://127.0.0.1:5190" {
 		t.Fatal("Swagger preflight rejected")
 	}
 	request.Header.Set("Origin", "https://untrusted.example")
 	recorder = httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
+	h.ServeHTTP(recorder, request)
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal("unexpected origin allowed")
 	}

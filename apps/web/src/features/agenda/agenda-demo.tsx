@@ -9,21 +9,6 @@ import {
   ListaReservas,
 } from '../../componentes'
 
-const scenarios = ['normal', 'empty', 'paginated', 'error', 'unauthorized', 'forbidden']
-const writes = ['normal', 'conflict', 'version', 'deadline', 'policy']
-const scenarioLabels: Record<string, string> = {
-  normal: 'Normal',
-  empty: 'Sin resultados',
-  paginated: 'Con paginación',
-  error: 'Servicio caído',
-  unauthorized: 'Sin sesión',
-  forbidden: 'Sin permiso',
-  conflict: 'Conflicto',
-  version: 'Versión anterior',
-  deadline: 'Plazo vencido',
-  policy: 'Política inválida',
-}
-
 function PageHeading({ title, description }: { title: string; description: string }) {
   return (
     <div className="agenda-page-heading">
@@ -72,14 +57,9 @@ function Editor({ context }: { context: AgendaContext }) {
 export function AgendaDemo() {
   const navigate = useNavigate()
   const [admin, setAdmin] = useState(false)
-  const [scenario, setScenario] = useState('normal')
-  const [writeScenario, setWriteScenario] = useState('normal')
   const context: AgendaContext = {
     demoRole: admin ? 'admin' : 'user',
     baseUrl: import.meta.env.VITE_API_BASE_URL ?? '/',
-    now: '2026-11-04T16:00:00Z',
-    scenario,
-    writeScenario,
   }
   function changeRole(next: boolean) {
     setAdmin(next)
@@ -164,40 +144,15 @@ export function AgendaDemo() {
             </>
           )}
         </nav>
-        <section className="agenda-demo-settings" aria-label="Configuración de la demo">
-          <h2>Modo de prueba</h2>
-          <div className="agenda-role" role="group" aria-label="Rol de demostración">
+        <section className="agenda-demo-settings" aria-label="Sesión local de desarrollo">
+          <h2>Sesión local (dev)</h2>
+          <div className="agenda-role" role="group" aria-label="Rol de desarrollo">
             <button type="button" aria-pressed={!admin} onClick={() => changeRole(false)}>
               Usuario
             </button>
             <button type="button" aria-pressed={admin} onClick={() => changeRole(true)}>
               Admin.
             </button>
-          </div>
-          <div className="agenda-scenarios">
-            <label>
-              Lectura
-              <select value={scenario} onChange={(e) => setScenario(e.target.value)}>
-                {scenarios.map((value) => (
-                  <option key={value} value={value}>
-                    {scenarioLabels[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Escritura
-              <select
-                value={writeScenario}
-                onChange={(e) => setWriteScenario(e.target.value)}
-              >
-                {writes.map((value) => (
-                  <option key={value} value={value}>
-                    {scenarioLabels[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
         </section>
       </aside>
