@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -14,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -99,12 +97,17 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
 
-	var serverLogs bytes.Buffer
+	logPath := filepath.Join(t.TempDir(), "api.log")
+	serverLogs, err := os.Create(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverLogs.Close()
 	procCtx, cancelProc := context.WithCancel(ctx)
 	defer cancelProc()
 	cmd := exec.CommandContext(procCtx, binPath)
-	cmd.Stdout = &serverLogs
-	cmd.Stderr = &serverLogs
+	cmd.Stdout = serverLogs
+	cmd.Stderr = serverLogs
 	cmd.Env = append(os.Environ(),
 		"API_ENV=dev",
 		fmt.Sprintf("API_PORT=%d", port),
@@ -141,10 +144,15 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	client := &http.Client{Timeout: 5 * time.Second}
 
-	// Wait until /readyz returns 200.
+	readyCtx, cancelReady := context.WithTimeout(ctx, 20*time.Second)
+	defer cancelReady()
 	readyOK := false
-	for range 50 {
-		resp, err := client.Get(base + "/readyz")
+	for readyCtx.Err() == nil {
+		req, err := http.NewRequestWithContext(readyCtx, http.MethodGet, base+"/readyz", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -155,14 +163,14 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !readyOK {
-		t.Fatalf("el binario real no quedó listo en /readyz:\n%s", serverLogs.String())
+		logs, err := os.ReadFile(logPath)
+		t.Fatalf("el binario real no quedó listo en /readyz: %v\n%s", err, logs)
 	}
 
-	call := func(method, path, token, idemKey, body string) (int, string, []byte) {
-		t.Helper()
+	send := func(method, path, token, idemKey, body string) (int, string, []byte, error) {
 		req, err := http.NewRequestWithContext(ctx, method, base+path, strings.NewReader(body))
 		if err != nil {
-			t.Fatal(err)
+			return 0, "", nil, err
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -176,14 +184,19 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			t.Fatal(err)
+			return 0, "", nil, err
 		}
 		defer resp.Body.Close()
 		data, err := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Header.Get("Content-Type"), data, err
+	}
+	call := func(method, path, token, idemKey, body string) (int, string, []byte) {
+		t.Helper()
+		status, contentType, data, err := send(method, path, token, idemKey, body)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s %s: %v", method, path, err)
 		}
-		return resp.StatusCode, resp.Header.Get("Content-Type"), data
+		return status, contentType, data
 	}
 
 	problemCode := func(data []byte) string {
@@ -241,11 +254,13 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 	book0 := fmt.Sprintf(`{"resourceId":"%s","startAt":"%s","endAt":"%s"}`, resource.ID, slot0.StartAt, slot0.EndAt)
 	idemKey := "e2e-idem-" + uuid.NewString()[:8]
 	g10FailStatus, g10FailCT, g10FailBody := call(http.MethodPost, "/api/v1/reservas", "demo-user", idemKey, book0)
-	_, _, listAfterRollback := call(http.MethodGet, "/api/v1/reservas?resourceId="+resource.ID, "demo-user", "", "")
+	listStatus, _, listAfterRollback := call(http.MethodGet, "/api/v1/reservas?resourceId="+resource.ID, "demo-user", "", "")
 	var pageAfterRollback struct {
 		Items []json.RawMessage `json:"items"`
 	}
-	_ = json.Unmarshal(listAfterRollback, &pageAfterRollback)
+	if err := json.Unmarshal(listAfterRollback, &pageAfterRollback); listStatus != http.StatusOK || err != nil || pageAfterRollback.Items == nil {
+		t.Fatalf("no se pudo verificar el rollback: HTTP %d, err=%v, body=%s", listStatus, err, listAfterRollback)
+	}
 
 	// Step E: G10 recovers -> retry with same Idempotency-Key succeeds, replay returns same ID, conflict returns 409.
 	failG10.Store(false)
@@ -265,28 +280,35 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 
 	// Step F: Concurrency — 5 concurrent bookings on slot1 -> exactly 1x 201 and 4x 409 RESOURCE_UNAVAILABLE.
 	const workers = 5
+	type bookingResult struct {
+		status int
+		body   []byte
+		err    error
+	}
+	results := make(chan bookingResult, workers)
 	var wg sync.WaitGroup
-	concStatuses := make([]int, workers)
-	concCodes := make([]string, workers)
-	for i := range workers {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			st, _, b := call(http.MethodPost, "/api/v1/reservas", "demo-user", "conc-"+uuid.NewString()[:8], book1)
-			concStatuses[idx] = st
-			concCodes[idx] = problemCode(b)
-		}(i)
+	for range workers {
+		wg.Go(func() {
+			status, _, body, err := send(http.MethodPost, "/api/v1/reservas", "demo-user", "conc-"+uuid.NewString()[:8], book1)
+			results <- bookingResult{status: status, body: body, err: err}
+		})
 	}
 	wg.Wait()
-	slices.Sort(concStatuses)
+	close(results)
 	createdConc, conflictConc := 0, 0
-	for i, st := range concStatuses {
-		if st == 201 {
-			createdConc++
-		} else if st == 409 {
-			conflictConc++
+	for result := range results {
+		if result.err != nil {
+			t.Errorf("reserva concurrente: %v", result.err)
+			continue
 		}
-		_ = concCodes[i]
+		switch {
+		case result.status == http.StatusCreated:
+			createdConc++
+		case result.status == http.StatusConflict && problemCode(result.body) == "RESOURCE_UNAVAILABLE":
+			conflictConc++
+		default:
+			t.Errorf("reserva concurrente: HTTP %d, body=%s", result.status, result.body)
+		}
 	}
 
 	// Step G: REQ-012 administrative conflicts on occupied resource.

@@ -62,9 +62,16 @@ jobs:
           pnpm --dir apps/web verify:http
           BOOKING_E2E_API_URL=http://127.0.0.1:5191 sh scripts/coverage-api.sh
       - name: Probar la interfaz en Chromium
+        env:
+          BOOKING_PLAYWRIGHT_URL: http://127.0.0.1:5190
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium
           pnpm --dir apps/web test:e2e
+      - name: Mostrar diagnóstico de Compose
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=100
       - name: Detener Compose
         if: always()
         run: docker compose down --volumes

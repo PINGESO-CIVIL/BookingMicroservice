@@ -1,30 +1,5 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
-import { randomUUID } from 'node:crypto'
-
-async function seedResource(request: APIRequestContext, label: string) {
-  const target = new Date(Date.now() + 4 * 86_400_000)
-  const date = target.toISOString().slice(0, 10)
-  const dayOfWeek = target.getUTCDay() || 7
-  const res = await request.post('/api/v1/recursos', {
-    headers: { Authorization: 'Bearer demo-admin' },
-    data: {
-      name: `${label} ${randomUUID().slice(0, 6)}`,
-      enabled: true,
-      timeZone: 'America/Santiago',
-      policy: {
-        cancellationNoticeSeconds: 3600,
-        minDurationSeconds: 3600,
-        maxDurationSeconds: 7200,
-        slotDurationSeconds: 3600,
-      },
-      weeklySchedule: [{ dayOfWeek, startLocalTime: '10:00', endLocalTime: '18:00' }],
-      attributes: {},
-    },
-  })
-  expect(res.status()).toBe(201)
-  const resource = (await res.json()) as { id: string; name: string }
-  return { resource, date }
-}
+import { expect, test } from '@playwright/test'
+import { seedResource } from './fixtures'
 
 test('crea, consulta, cancela y filtra una reserva persistida', async ({
   page,
@@ -33,12 +8,9 @@ test('crea, consulta, cancela y filtra una reserva persistida', async ({
   const { resource, date } = await seedResource(request, 'Sala E2E')
 
   await page.goto('/#/reservas/nueva')
-  await page.getByLabel('Recurso').selectOption({ label: resource.name })
+  await page.getByLabel('Recurso').selectOption(resource.id)
   await page.getByLabel('Fecha').fill(date)
-  await page
-    .getByRole('button', { name: /\d\d:\d\d .* \d\d:\d\d/ })
-    .first()
-    .click()
+  await page.getByRole('button', { name: '10:00 - 11:00', exact: true }).click()
   await page.getByRole('button', { name: 'Confirmar reserva' }).click()
   await expect(page.getByText('Reserva confirmada')).toBeVisible()
 
@@ -48,8 +20,19 @@ test('crea, consulta, cancela y filtra una reserva persistida', async ({
   await expect(page.getByText('Reserva cancelada')).toBeVisible()
 
   await page.goto('/#/reservas')
-  await page.getByLabel('Estado').selectOption('cancelled')
-  await expect(page.getByText(resource.name).first()).toBeVisible()
+  await page.getByLabel('Recurso').selectOption(resource.id)
+  const status = page.getByLabel('Estado')
+  const reservation = page.getByRole('article').filter({
+    has: page.getByText(resource.name, { exact: true }),
+  })
+
+  await status.selectOption('confirmed')
+  await expect(page.getByText('No hay reservas que coincidan.')).toBeVisible()
+  await expect(reservation).toHaveCount(0)
+
+  await status.selectOption('cancelled')
+  await expect(reservation).toBeVisible()
+  await expect(reservation.getByText('Cancelada', { exact: true })).toBeVisible()
 })
 
 test('muestra el listado en pantalla móvil sin desborde horizontal', async ({ page }) => {

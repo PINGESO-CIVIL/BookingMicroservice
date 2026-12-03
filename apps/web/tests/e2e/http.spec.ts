@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+import { seedResource } from './fixtures'
 
 test('la pantalla consume una respuesta HTTP real sin marcador mock', async ({
   page,
 }) => {
   const responsePromise = page.waitForResponse(
-    (r) => r.url().includes('/api/v1/reservas') && r.request().method() === 'GET',
+    (r) =>
+      new URL(r.url()).pathname === '/api/v1/reservas' && r.request().method() === 'GET',
   )
   await page.goto('/#/reservas')
   const response = await responsePromise
@@ -16,31 +18,9 @@ test('la pantalla consume una respuesta HTTP real sin marcador mock', async ({
 })
 
 test('crear y cancelar usan HTTP real y persisten en PostgreSQL', async ({ request }) => {
-  const target = new Date(Date.now() + 5 * 86_400_000)
-  const dayISO = target.toISOString().slice(0, 10)
-  const dayOfWeek = target.getUTCDay() || 7
-
-  const resCreate = await request.post('/api/v1/recursos', {
-    headers: { Authorization: 'Bearer demo-admin' },
-    data: {
-      name: `HTTP Persist ${randomUUID().slice(0, 6)}`,
-      enabled: true,
-      timeZone: 'America/Santiago',
-      policy: {
-        cancellationNoticeSeconds: 3600,
-        minDurationSeconds: 3600,
-        maxDurationSeconds: 7200,
-        slotDurationSeconds: 3600,
-      },
-      weeklySchedule: [{ dayOfWeek, startLocalTime: '10:00', endLocalTime: '18:00' }],
-      attributes: {},
-    },
-  })
-  expect(resCreate.status()).toBe(201)
-  const resource = (await resCreate.json()) as { id: string }
-
-  const from = `${dayISO}T00:00:00Z`
-  const to = new Date(Date.parse(from) + 2 * 86_400_000).toISOString()
+  const { resource, date } = await seedResource(request, 'HTTP Persist')
+  const from = date + 'T00:00:00Z'
+  const to = new Date(Date.parse(from) + 86_400_000).toISOString()
   const availRes = await request.get(
     `/api/v1/recursos/${resource.id}/disponibilidades?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     { headers: { Authorization: 'Bearer demo-user' } },

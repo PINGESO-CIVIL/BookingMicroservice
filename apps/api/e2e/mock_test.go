@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,12 +107,17 @@ func TestPersistedReservationFlow(t *testing.T) {
 	var created struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(rawCreated, &created); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(rawCreated, &created); err != nil || created.ID == "" {
+		t.Fatalf("invalid created reservation: %v %s", err, rawCreated)
 	}
 
-	status, rawList := call(http.MethodGet, "/api/v1/reservas?limit=100", "demo-user", "", "")
-	if status != 200 || !strings.Contains(string(rawList), created.ID) {
+	status, rawList := call(http.MethodGet, "/api/v1/reservas?resourceId="+resource.ID, "demo-user", "", "")
+	var listed struct {
+		Items []struct{ ID string }
+	}
+	if err := json.Unmarshal(rawList, &listed); status != http.StatusOK || err != nil || !slices.ContainsFunc(listed.Items, func(item struct{ ID string }) bool {
+		return item.ID == created.ID
+	}) {
 		t.Fatalf("created reservation not found in persisted list: %d %s", status, rawList)
 	}
 
