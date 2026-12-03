@@ -17,6 +17,10 @@ env:
 jobs:
   calidad:
     runs-on: ubuntu-24.04
+    env:
+      API_ENV: dev
+      FRONTEND_URL: http://127.0.0.1:5190
+      BOOKING_DB_PASSWORD: ci-ephemeral-postgres-password
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,10 +57,6 @@ jobs:
           TZ=Pacific/Auckland pnpm --dir apps/web exec vitest run tests/contracts.test.ts
           sed -i 's|^SF:src/|SF:apps/web/src/|' reports/frontend/lcov.info
       - name: Probar el entorno Compose
-        env:
-          API_ENV: dev
-          FRONTEND_URL: http://127.0.0.1:5190
-          BOOKING_DB_PASSWORD: ci-ephemeral-postgres-password
         run: |
           docker compose up -d --build --wait
           pnpm --dir apps/web verify:http
@@ -67,8 +67,6 @@ jobs:
           pnpm --dir apps/web test:e2e
       - name: Detener Compose
         if: always()
-        env:
-          BOOKING_DB_PASSWORD: ci-ephemeral-postgres-password
         run: docker compose down --volumes
       - name: Verificar compatibilidad del contrato
         env:
