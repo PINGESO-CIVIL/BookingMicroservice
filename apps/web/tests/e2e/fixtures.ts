@@ -28,5 +28,5 @@ export async function seedResource(request: APIRequestContext, label: string) {
   await expect(res).toBeOK()
   expect(res.status()).toBe(201)
   const resource = (await res.json()) as { id: string; name: string }
-  return { resource, date }
+  return { resource, date, timeZone }
 }

@@ -1,16 +1,44 @@
 import { expect, test } from '@playwright/test'
+import { toInstant } from '../../src/dates'
 import { seedResource } from './fixtures'
 
 test('crea, consulta, cancela y filtra una reserva persistida', async ({
   page,
   request,
 }) => {
-  const { resource, date } = await seedResource(request, 'Sala E2E')
+  const { resource, date, timeZone } = await seedResource(request, 'Sala E2E')
 
   await page.goto('/#/reservas/nueva')
-  await page.getByLabel('Recurso').selectOption(resource.id)
-  await page.getByLabel('Fecha').fill(date)
-  await page.getByRole('button', { name: '10:00 - 11:00', exact: true }).click()
+  const dateInput = page.getByLabel('Fecha')
+  await dateInput.fill(date)
+  await expect(dateInput).toHaveValue(date)
+
+  const from = toInstant(date, '00:00', timeZone)
+  const [availability] = await Promise.all([
+    page.waitForResponse(
+      (response) => {
+        const url = new URL(response.url())
+        return (
+          response.request().method() === 'GET' &&
+          url.pathname === '/api/v1/recursos/' + resource.id + '/disponibilidades' &&
+          url.searchParams.get('from') === from
+        )
+      },
+      { timeout: 10_000 },
+    ),
+    page.getByLabel('Recurso').selectOption(resource.id),
+  ])
+  expect(availability.status(), 'HTTP de disponibilidad para ' + date).toBe(200)
+  const { availableSlots } = (await availability.json()) as { availableSlots: unknown[] }
+  expect(availableSlots.length, 'Horarios disponibles para ' + date).toBeGreaterThan(0)
+
+  const slots = page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'Horarios disponibles', exact: true }),
+  })
+  const slotButtons = slots.getByRole('button', { pressed: false })
+  await expect(slotButtons).toHaveCount(availableSlots.length)
+  await slotButtons.first().click()
+  await expect(slots.getByRole('button', { pressed: true })).toBeVisible()
   await page.getByRole('button', { name: 'Confirmar reserva' }).click()
   await expect(page.getByText('Reserva confirmada')).toBeVisible()
 
