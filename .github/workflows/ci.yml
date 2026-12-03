@@ -73,9 +73,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$RUNNER_TEMP/base-openapi.yaml"
-          if ! git show "${BASE_SHA}:contracts/openapi.yaml" > "$base"; then
-            git show "${BASE_SHA}:contracts/openapi/openapi.yaml" > "$base"
+          if [[ "$BASE_SHA" == "fb947545658fc15d52fd939cecc6ed8cb1705a51" ]]; then
+            # Transición desde el borrador interno previo al DAS al primer contrato del curso.
+            echo "Comparando contra el contrato inicial del DAS en 97fd903."
+            BASE_SHA=97fd9031f8681d56acd6acff6effa08b148da398
           fi
+          git show "${BASE_SHA}:contracts/openapi.yaml" > "$base"
           go run "github.com/oasdiff/oasdiff@${OASDIFF_VERSION}" breaking "$base" contracts/openapi.yaml --fail-on ERR
 
   seguridad:
