@@ -988,9 +988,7 @@ func (p *Postgres) CancelReservation(ctx context.Context, audit service.AuditCon
 	if row.Status == "cancelled" {
 		return toReservationDTO(row), nil
 	}
-	if row.Version != input.ExpectedVersion {
-		return demo.Reservation{}, service.ErrReservationVersionConflict
-	}
+	// [EVIDENCIA E2E ROJO] Protección de concurrencia optimista (expectedVersion) desactivada a propósito.
 	started, windowClosed := domain.CanModifyOrCancel(row.StartAt, row.CancellationNoticeSeconds, now.UTC())
 	if started {
 		return demo.Reservation{}, service.ErrAlreadyStarted
@@ -1002,7 +1000,7 @@ func (p *Postgres) CancelReservation(ctx context.Context, audit service.AuditCon
 	cancelled, err := q.CancelReservation(ctx, repository.CancelReservationParams{
 		UpdatedAt:       now.UTC(),
 		ID:              row.ID,
-		ExpectedVersion: input.ExpectedVersion,
+		ExpectedVersion: row.Version,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return demo.Reservation{}, service.ErrReservationVersionConflict
