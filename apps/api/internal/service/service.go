@@ -398,7 +398,7 @@ func (s *Service) createReservation(ctx context.Context, input Input, now time.T
 				slog.Error("notificaciones no confirmó el envío de reserva",
 					"request_id", confirmation.RequestID,
 					"reservation_id", reservation.ID,
-					"error", err.Error(),
+					"tipo_error", fmt.Sprintf("%T", err),
 				)
 				return fmt.Errorf("%w: %v", ErrExternalConfirmation, err)
 			}
@@ -505,7 +505,7 @@ func mapError(err error) *Fault {
 	case errors.Is(err, context.DeadlineExceeded):
 		return &Fault{Code: "SERVICE_UNAVAILABLE", Message: "Tiempo de espera agotado al procesar la operación."}
 	default:
-		slog.Error("error interno en servicio", "error", err.Error())
+		slog.Error("error interno en servicio", "tipo_error", fmt.Sprintf("%T", err))
 		return &Fault{Code: "SERVICE_UNAVAILABLE", Message: "Servicio temporalmente no disponible."}
 	}
 }

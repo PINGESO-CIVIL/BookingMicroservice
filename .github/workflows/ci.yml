@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, hito-2]
 
 permissions:
   contents: read
@@ -41,15 +41,13 @@ jobs:
           git diff --exit-code
       - name: Probar la API y React
         run: |
-          mkdir -p reports/sonar
           cd apps/api
           go mod verify
           go vet ./...
-          go test -covermode=atomic -coverprofile=../../reports/coverage.out ./...
+          go test -skip '^TestRealBinaryEndToEnd$' ./...
           TZ=UTC go test -count=1 ./internal/service/domain
           TZ=Pacific/Auckland go test -count=1 ./internal/service/domain
           cd ../..
-          sed -i 's|^bookingms/|apps/api/|' reports/coverage.out
           pnpm lint
           pnpm typecheck
           pnpm --dir apps/web build
@@ -62,7 +60,7 @@ jobs:
         run: |
           docker compose up -d --build --wait
           pnpm --dir apps/web verify:http
-          BOOKING_E2E_API_URL=http://127.0.0.1:5191 go -C apps/api test -count=1 ./e2e
+          BOOKING_E2E_API_URL=http://127.0.0.1:5191 sh scripts/coverage-api.sh
       - name: Probar la interfaz en Chromium
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium

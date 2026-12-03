@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -79,7 +80,14 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 		binName += ".exe"
 	}
 	binPath := filepath.Join(t.TempDir(), binName)
-	buildCmd := exec.CommandContext(ctx, "go", "build", "-o", binPath, "../cmd/api")
+	coverageDir := os.Getenv("BOOKING_E2E_COVERDIR")
+	buildArgs := []string{"build", "-o", binPath}
+	if coverageDir != "" {
+		buildArgs = append(buildArgs, "-cover", "-covermode=atomic", "-coverpkg=./...")
+	}
+	buildArgs = append(buildArgs, "./cmd/api")
+	buildCmd := exec.CommandContext(ctx, "go", buildArgs...)
+	buildCmd.Dir = ".."
 	if out, err := buildCmd.CombinedOutput(); err != nil {
 		t.Fatalf("no se pudo compilar el binario real: %v\n%s", err, out)
 	}
@@ -106,12 +114,28 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 		"NOTIFICACIONES_URL="+g10.URL,
 		"NOTIFICACIONES_DEMO_DESTINATARIO=e2e@usach.cl",
 	)
+	if coverageDir != "" {
+		cmd.Env = append(cmd.Env, "GOCOVERDIR="+coverageDir)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("no se pudo iniciar el binario real: %v", err)
 	}
 	defer func() {
-		cancelProc()
-		_ = cmd.Wait()
+		if coverageDir == "" {
+			cancelProc()
+			_ = cmd.Wait()
+			return
+		}
+		// Go flushes binary coverage after main returns on graceful shutdown.
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Errorf("no se pudo detener el binario instrumentado: %v", err)
+			cancelProc()
+		}
+		timer := time.AfterFunc(10*time.Second, cancelProc)
+		defer timer.Stop()
+		if err := cmd.Wait(); err != nil {
+			t.Errorf("el binario instrumentado no cerró correctamente: %v", err)
+		}
 	}()
 
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)

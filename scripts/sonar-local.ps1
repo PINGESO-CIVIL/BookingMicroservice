@@ -68,6 +68,39 @@ function Invoke-Status {
     docker compose -f $ComposeFile --env-file $EnvFile ps
 }
 
+function Invoke-ApiCoverage {
+    # Run on Linux so SIGTERM triggers Go's coverage flush on normal shutdown.
+    $project = "bookingms-coverage-" + [Guid]::NewGuid().ToString("N").Substring(0, 12)
+    $previousPassword = $env:BOOKING_DB_PASSWORD
+    $env:BOOKING_DB_PASSWORD = [Guid]::NewGuid().ToString("N")
+    $composeArgs = @("compose", "--project-name", $project, "--env-file", ".env.example")
+    try {
+        docker build --target go-deps -f apps/api/Dockerfile -t bookingms/go-deps:coverage .
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo preparar Go para las pruebas E2E." }
+
+        docker @composeArgs up -d --wait postgres
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo iniciar PostgreSQL para las pruebas E2E." }
+
+        $dsn = "postgres://bookingms:$($env:BOOKING_DB_PASSWORD)@postgres:5432/bookingms?sslmode=disable"
+        docker run --rm --network "$($project)_default" `
+            --mount "type=bind,source=$RepoRoot,target=/workspace" --workdir /workspace `
+            --env "TEST_DATABASE_URL=$dsn" bookingms/go-deps:coverage sh scripts/coverage-api.sh
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo generar cobertura del E2E de la API." }
+    }
+    finally {
+        docker @composeArgs down --volumes
+        $env:BOOKING_DB_PASSWORD = $previousPassword
+    }
+}
+
+function Get-AnalysisRevision {
+    $revision = git -C $RepoRoot rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo identificar el commit para SonarQube." }
+    $changes = git -C $RepoRoot status --porcelain
+    if ($LASTEXITCODE -ne 0 -or $changes) { throw "Confirma los cambios en Git antes de generar el análisis del Hito 2." }
+    return $revision
+}
+
 function Invoke-Coverage {
     Push-Location $RepoRoot
     try {
@@ -75,36 +108,36 @@ function Invoke-Coverage {
         $frontReportsDir = Join-Path $reportsDir "frontend"
         New-Item -ItemType Directory -Force -Path $frontReportsDir | Out-Null
 
-        Write-Host "Generando cobertura Go (apps/api)..."
-        go -C apps/api test -covermode=atomic "-coverpkg=./..." "-coverprofile=../../reports/coverage.out" ./...
-        if ($LASTEXITCODE -ne 0) { throw "Fallaron las pruebas Go." }
+        $revision = Get-AnalysisRevision
+        $revisionFile = Join-Path $reportsDir "sonar-coverage-commit"
+        if (Test-Path -LiteralPath $revisionFile) { Remove-Item -LiteralPath $revisionFile }
+
+        Write-Host "Generando cobertura del binario Go con E2E y PostgreSQL..."
+        Invoke-ApiCoverage
 
         $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-        $goCovPath = Join-Path $reportsDir "coverage.out"
-        $goCov = (Get-Content $goCovPath) -replace '^bookingms/', 'apps/api/'
-        [System.IO.File]::WriteAllLines($goCovPath, $goCov, $utf8NoBom)
-
         Write-Host "Generando cobertura Frontend (apps/web)..."
         pnpm --dir apps/web test:coverage
         if ($LASTEXITCODE -ne 0) { throw "Fallaron las pruebas de frontend." }
 
         $lcovPath = Join-Path $frontReportsDir "lcov.info"
-        if (Test-Path $lcovPath) {
-            $lcov = Get-Content $lcovPath | ForEach-Object {
-                if ($_ -match '^SF:(.+)$') {
-                    $pathNorm = ($Matches[1] -replace '\\', '/')
-                    if ($pathNorm.StartsWith('src/')) {
-                        "SF:apps/web/$pathNorm"
-                    } else {
-                        "SF:$pathNorm"
-                    }
+        if (-not (Test-Path $lcovPath)) { throw "Vitest no generó el reporte LCOV." }
+        $lcov = Get-Content $lcovPath | ForEach-Object {
+            if ($_ -match '^SF:(.+)$') {
+                $pathNorm = ($Matches[1] -replace '\\', '/')
+                if ($pathNorm.StartsWith('src/')) {
+                    "SF:apps/web/$pathNorm"
                 } else {
-                    $_
+                    "SF:$pathNorm"
                 }
+            } else {
+                $_
             }
-            [System.IO.File]::WriteAllLines($lcovPath, $lcov, $utf8NoBom)
         }
-        Write-Host "Reportes de cobertura listos en reports/"
+        [System.IO.File]::WriteAllLines($lcovPath, $lcov, $utf8NoBom)
+        if ((Get-AnalysisRevision) -ne $revision) { throw "HEAD cambió durante la generación de cobertura." }
+        [System.IO.File]::WriteAllText($revisionFile, $revision, $utf8NoBom)
+        Write-Host "Reportes de cobertura listos para $revision."
     }
     finally {
         Pop-Location
@@ -121,13 +154,28 @@ function Invoke-Scan {
         throw "Falta SONAR_TOKEN. Genera un token en http://127.0.0.1:9000 y guárdalo en $EnvFile (SONAR_TOKEN=...) o en `$env:SONAR_TOKEN."
     }
 
-    docker run --rm `
-        -v "${RepoRoot}:/usr/src" `
-        -w /usr/src `
-        -e "SONAR_HOST_URL=http://host.docker.internal:9000" `
-        -e "SONAR_TOKEN=$token" `
-        $ScannerImage
-    if ($LASTEXITCODE -ne 0) { throw "El análisis de SonarQube o el Quality Gate falló." }
+    $revision = Get-AnalysisRevision
+    $revisionFile = Join-Path $RepoRoot "reports/sonar-coverage-commit"
+    if (-not (Test-Path $revisionFile) -or (Get-Content $revisionFile -Raw) -ne $revision -or
+        -not (Test-Path (Join-Path $RepoRoot "reports/coverage.out")) -or
+        -not (Test-Path (Join-Path $RepoRoot "reports/frontend/lcov.info"))) {
+        throw "Genera la cobertura de este commit con Coverage o Check."
+    }
+
+    $previousToken = $env:SONAR_TOKEN
+    try {
+        $env:SONAR_TOKEN = $token
+        docker run --rm `
+            -v "$($RepoRoot):/usr/src" `
+            -w /usr/src `
+            -e "SONAR_HOST_URL=http://host.docker.internal:9000" `
+            -e SONAR_TOKEN `
+            $ScannerImage "-Dsonar.scm.revision=$revision"
+        if ($LASTEXITCODE -ne 0) { throw "El análisis de SonarQube o el Quality Gate falló." }
+    }
+    finally {
+        $env:SONAR_TOKEN = $previousToken
+    }
 }
 
 switch ($Action) {
