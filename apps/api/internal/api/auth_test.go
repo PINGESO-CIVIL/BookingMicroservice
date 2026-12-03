@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"bookingms/internal/service"
-	"bookingms/internal/store"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -21,16 +20,8 @@ func TestSessionCookie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixtures, err := store.NewFixtures()
-	if err != nil {
-		t.Fatal(err)
-	}
-	database, err := store.OpenPostgres("")
-	if err != nil {
-		t.Fatal(err)
-	}
 	authorize := jwtAuthorizer("identity", "agenda", func(*jwt.Token) (any, error) { return &privateKey.PublicKey, nil })
-	handler := NewWithAuthorizer(service.New(fixtures, database), authorize, origin, cookieName)
+	handler := NewWithAuthorizer(service.New(newStubStore()), authorize, origin, cookieName)
 	sign := func(permission string, lifetime time.Duration) string {
 		t.Helper()
 		claims := agendaClaims{RegisteredClaims: jwt.RegisteredClaims{

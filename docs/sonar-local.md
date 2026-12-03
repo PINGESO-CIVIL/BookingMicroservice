@@ -63,13 +63,15 @@ Este comando crea `.quality/sonar.env` si aún no existe (con una contraseña al
 powershell -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 Check
 ```
 
+Confirma tus cambios en Git antes de ejecutar `Check`. El script asocia ambos reportes al SHA de `HEAD`.
+
 El subcomando `Check` ejecuta dos etapas en orden:
 
 1. **`Coverage`:**
-   - Corre `go -C apps/api test -covermode=atomic "-coverpkg=./..." "-coverprofile=../../reports/coverage.out" ./...`, reescribe el prefijo `bookingms/` a `apps/api/` y guarda el archivo en UTF-8 sin BOM.
+   - Ejecuta el E2E con PostgreSQL en Docker. La prueba compila la API con `go build -cover`, arranca el binario con `GOCOVERDIR` y lo detiene con SIGTERM para guardar los contadores. `go tool covdata textfmt` genera `reports/coverage.out` con rutas relativas al repositorio.
    - Corre `pnpm --dir apps/web test:coverage`, normaliza las rutas Windows (`SF:src\...` → `SF:apps/web/src/...`) en `reports/frontend/lcov.info` y guarda sin BOM.
 2. **`Scan`:**
-   - Lee `SONAR_TOKEN` (desde `$env:SONAR_TOKEN` o `.quality/sonar.env`) y ejecuta `sonarsource/sonar-scanner-cli` vía Docker apuntando a `http://host.docker.internal:9000`, esperando la evaluación del Quality Gate.
+   - Lee `SONAR_TOKEN` (desde `$env:SONAR_TOKEN` o `.quality/sonar.env`) y ejecuta `sonarsource/sonar-scanner-cli` para el SHA de Git asociado a los reportes vía Docker apuntando a `http://host.docker.internal:9000`, esperando la evaluación del Quality Gate.
 
 ### Otros subcomandos disponibles
 

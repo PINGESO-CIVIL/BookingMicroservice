@@ -182,129 +182,163 @@
       "availableWindows": []
     },
     "InvalidRequest": {
-      "error": {
-        "code": "INVALID_REQUEST",
-        "message": "La solicitud contiene un campo no admitido.",
-        "requestId": "request-demo-001",
-        "details": [
-          {
-            "field": "responsible",
-            "code": "FIELD_NOT_ALLOWED"
-          }
-        ]
-      }
+      "type": "about:blank",
+      "title": "Solicitud inválida",
+      "status": 400,
+      "detail": "La solicitud contiene un campo no admitido.",
+      "instance": "/api/v1/reservas",
+      "code": "INVALID_REQUEST",
+      "requestId": "request-demo-001",
+      "details": [
+        {
+          "field": "responsible",
+          "code": "FIELD_NOT_ALLOWED"
+        }
+      ]
     },
     "Unauthenticated": {
-      "error": {
-        "code": "UNAUTHENTICATED",
-        "message": "Se requiere autenticación.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "No autenticado",
+      "status": 401,
+      "detail": "Se requiere autenticación.",
+      "instance": "/api/v1/reservas",
+      "code": "UNAUTHENTICATED",
+      "requestId": "request-demo-001"
     },
     "Forbidden": {
-      "error": {
-        "code": "FORBIDDEN",
-        "message": "Operación no autorizada.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Operación prohibida",
+      "status": 403,
+      "detail": "Operación no autorizada.",
+      "instance": "/api/v1/admin/reservas",
+      "code": "FORBIDDEN",
+      "requestId": "request-demo-001"
     },
     "ReservationNotFound": {
-      "error": {
-        "code": "RESERVATION_NOT_FOUND",
-        "message": "Reserva no encontrada.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Recurso no encontrado",
+      "status": 404,
+      "detail": "Reserva no encontrada.",
+      "instance": "/api/v1/reservas/00000000-0000-4000-8000-200000000001",
+      "code": "RESERVATION_NOT_FOUND",
+      "requestId": "request-demo-001"
     },
     "ResourceNotFound": {
-      "error": {
-        "code": "RESOURCE_NOT_FOUND",
-        "message": "Recurso no encontrado.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Recurso no encontrado",
+      "status": 404,
+      "detail": "Recurso no encontrado.",
+      "instance": "/api/v1/recursos/00000000-0000-4000-8000-100000000001",
+      "code": "RESOURCE_NOT_FOUND",
+      "requestId": "request-demo-001"
     },
     "VersionConflict": {
-      "error": {
-        "code": "RESERVATION_VERSION_CONFLICT",
-        "message": "Consulta la versión actual antes de continuar.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "Consulta la versión actual antes de continuar.",
+      "instance": "/api/v1/reservas/00000000-0000-4000-8000-200000000001",
+      "code": "RESERVATION_VERSION_CONFLICT",
+      "requestId": "request-demo-001"
     },
     "ResourceUnavailable": {
-      "error": {
-        "code": "RESOURCE_UNAVAILABLE",
-        "message": "El recurso no está disponible en ese intervalo.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "El recurso no está disponible en ese intervalo.",
+      "instance": "/api/v1/reservas",
+      "code": "RESOURCE_UNAVAILABLE",
+      "requestId": "request-demo-001"
     },
     "ResourceBlocked": {
-      "error": {
-        "code": "RESOURCE_UNAVAILABLE",
-        "message": "El recurso no está disponible en ese intervalo.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "El recurso no está disponible en ese intervalo.",
+      "instance": "/api/v1/reservas",
+      "code": "RESOURCE_UNAVAILABLE",
+      "requestId": "request-demo-001"
     },
     "StateConflict": {
-      "error": {
-        "code": "RESERVATION_STATE_CONFLICT",
-        "message": "El estado de la reserva no permite esta operación.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "El estado de la reserva no permite esta operación.",
+      "instance": "/api/v1/reservas/00000000-0000-4000-8000-200000000001",
+      "code": "RESERVATION_STATE_CONFLICT",
+      "requestId": "request-demo-001"
     },
     "IdempotencyConflict": {
-      "error": {
-        "code": "IDEMPOTENCY_KEY_CONFLICT",
-        "message": "La clave ya se utilizó con otra solicitud.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "La clave ya se utilizó con otra solicitud.",
+      "instance": "/api/v1/reservas",
+      "code": "IDEMPOTENCY_KEY_CONFLICT",
+      "requestId": "request-demo-001"
     },
     "InvalidInterval": {
-      "error": {
-        "code": "INVALID_INTERVAL",
-        "message": "El inicio debe ser anterior al término.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Regla de negocio incumplida",
+      "status": 422,
+      "detail": "El inicio debe ser anterior al término.",
+      "instance": "/api/v1/reservas",
+      "code": "INVALID_INTERVAL",
+      "requestId": "request-demo-001"
     },
     "AlreadyStarted": {
-      "error": {
-        "code": "RESERVATION_ALREADY_STARTED",
-        "message": "La reserva ya comenzó.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Regla de negocio incumplida",
+      "status": 422,
+      "detail": "La reserva ya comenzó.",
+      "instance": "/api/v1/reservas/00000000-0000-4000-8000-200000000001",
+      "code": "RESERVATION_ALREADY_STARTED",
+      "requestId": "request-demo-001"
     },
     "CancellationWindowClosed": {
-      "error": {
-        "code": "CANCELLATION_WINDOW_CLOSED",
-        "message": "El plazo para cancelar o reprogramar venció.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Regla de negocio incumplida",
+      "status": 422,
+      "detail": "El plazo para cancelar o reprogramar venció.",
+      "instance": "/api/v1/reservas/00000000-0000-4000-8000-200000000001/cancelaciones",
+      "code": "CANCELLATION_WINDOW_CLOSED",
+      "requestId": "request-demo-001"
     },
     "PolicyViolation": {
-      "error": {
-        "code": "POLICY_VIOLATION",
-        "message": "El intervalo no cumple la política del recurso.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Regla de negocio incumplida",
+      "status": 422,
+      "detail": "El intervalo no cumple la política del recurso.",
+      "instance": "/api/v1/reservas",
+      "code": "POLICY_VIOLATION",
+      "requestId": "request-demo-001"
     },
     "InvalidAttributes": {
-      "error": {
-        "code": "ATTRIBUTES_INVALID",
-        "message": "Los atributos no cumplen el esquema del contexto.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Regla de negocio incumplida",
+      "status": 422,
+      "detail": "Los atributos no cumplen el esquema del contexto.",
+      "instance": "/api/v1/reservas",
+      "code": "ATTRIBUTES_INVALID",
+      "requestId": "request-demo-001"
     },
     "InternalError": {
-      "error": {
-        "code": "INTERNAL_ERROR",
-        "message": "No se pudo completar la operación.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Error interno del servidor",
+      "status": 500,
+      "detail": "No se pudo completar la operación.",
+      "instance": "/api/v1/reservas",
+      "code": "INTERNAL_ERROR",
+      "requestId": "request-demo-001"
     },
     "ServiceUnavailable": {
-      "error": {
-        "code": "SERVICE_UNAVAILABLE",
-        "message": "Servicio temporalmente no disponible.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Servicio no disponible",
+      "status": 503,
+      "detail": "Servicio temporalmente no disponible.",
+      "instance": "/api/v1/reservas",
+      "code": "SERVICE_UNAVAILABLE",
+      "requestId": "request-demo-001"
     },
     "CreateResourceRequest": {
       "name": "Recurso 1",
@@ -464,31 +498,37 @@
       "createdAt": "2026-11-04T12:00:00Z"
     },
     "ResourceVersionConflict": {
-      "error": {
-        "code": "RESOURCE_VERSION_CONFLICT",
-        "message": "El recurso fue modificado por otra operación; consulta su versión actual.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "El recurso fue modificado por otra operación; consulta su versión actual.",
+      "instance": "/api/v1/recursos/00000000-0000-4000-8000-100000000001",
+      "code": "RESOURCE_VERSION_CONFLICT",
+      "requestId": "request-demo-001"
     },
     "ResourceScheduleConflict": {
-      "error": {
-        "code": "RESOURCE_SCHEDULE_CONFLICT",
-        "message": "El cambio de disponibilidad o bloqueo afecta reservas confirmadas vigentes.",
-        "requestId": "request-demo-001",
-        "details": [
-          {
-            "field": "00000000-0000-4000-8000-200000000001",
-            "code": "CONFIRMED_RESERVATION_OVERLAP"
-          }
-        ]
-      }
+      "type": "about:blank",
+      "title": "Conflicto de estado o concurrencia",
+      "status": 409,
+      "detail": "El cambio de disponibilidad o bloqueo afecta reservas confirmadas vigentes.",
+      "instance": "/api/v1/recursos/00000000-0000-4000-8000-100000000001",
+      "code": "RESOURCE_SCHEDULE_CONFLICT",
+      "requestId": "request-demo-001",
+      "details": [
+        {
+          "field": "00000000-0000-4000-8000-200000000001",
+          "code": "CONFIRMED_RESERVATION_OVERLAP"
+        }
+      ]
     },
     "ClosureNotFound": {
-      "error": {
-        "code": "CLOSURE_NOT_FOUND",
-        "message": "Bloqueo no encontrado para este recurso.",
-        "requestId": "request-demo-001"
-      }
+      "type": "about:blank",
+      "title": "Recurso no encontrado",
+      "status": 404,
+      "detail": "Bloqueo no encontrado para este recurso.",
+      "instance": "/api/v1/recursos/00000000-0000-4000-8000-100000000001/bloqueos/00000000-0000-4000-8000-300000000001",
+      "code": "CLOSURE_NOT_FOUND",
+      "requestId": "request-demo-001"
     }
   },
   "resources": [

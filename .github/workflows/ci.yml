@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, hito-2]
 
 permissions:
   contents: read
@@ -41,13 +41,13 @@ jobs:
           git diff --exit-code
       - name: Probar la API y React
         run: |
-          mkdir -p reports/sonar
           cd apps/api
           go mod verify
           go vet ./...
-          go test -covermode=atomic -coverprofile=../../reports/coverage.out ./...
+          go test -skip '^TestRealBinaryEndToEnd$' ./...
+          TZ=UTC go test -count=1 ./internal/service/domain
+          TZ=Pacific/Auckland go test -count=1 ./internal/service/domain
           cd ../..
-          sed -i 's|^bookingms/|apps/api/|' reports/coverage.out
           pnpm lint
           pnpm typecheck
           pnpm --dir apps/web build
@@ -60,11 +60,18 @@ jobs:
         run: |
           docker compose up -d --build --wait
           pnpm --dir apps/web verify:http
-          BOOKING_E2E_API_URL=http://127.0.0.1:5191 go -C apps/api test -count=1 ./e2e
+          BOOKING_E2E_API_URL=http://127.0.0.1:5191 sh scripts/coverage-api.sh
       - name: Probar la interfaz en Chromium
+        env:
+          BOOKING_PLAYWRIGHT_URL: http://127.0.0.1:5190
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium
           pnpm --dir apps/web test:e2e
+      - name: Mostrar diagnóstico de Compose
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail=100
       - name: Detener Compose
         if: always()
         run: docker compose down --volumes
@@ -77,6 +84,14 @@ jobs:
             # Transición desde el borrador interno previo al DAS al primer contrato del curso.
             echo "Comparando contra el contrato inicial del DAS en 97fd903."
             BASE_SHA=97fd9031f8681d56acd6acff6effa08b148da398
+          fi
+          base_contract=$(git rev-parse "${BASE_SHA}:contracts/openapi.yaml")
+          head_contract=$(git rev-parse HEAD:contracts/openapi.yaml)
+          if [[ "$base_contract" == 2c2b7ff9153b02c4746b621ab17cf60925da9c7d && "$head_contract" != "$base_contract" ]]; then
+            # Hito 2: adopción de RFC 9457 antes de la integración de consumidores.
+            # La referencia fija deja fuera solo la transición ya revisada.
+            echo "Comparando contra el contrato RFC 9457 del Hito 2 (83849e9)."
+            BASE_SHA=83849e983f2f7522eb70337d792255cbf09af835
           fi
           git show "${BASE_SHA}:contracts/openapi.yaml" > "$base"
           go run "github.com/oasdiff/oasdiff@${OASDIFF_VERSION}" breaking "$base" contracts/openapi.yaml --fail-on ERR

@@ -1,4 +1,3 @@
-// mock-api serves demonstration fixtures only. It is not the production reservation service.
 package main
 
 import (
@@ -42,11 +41,6 @@ func main() {
 		logger.Error("configuración inválida", "servicio", serviceName, "version", version, "error", err.Error())
 		os.Exit(1)
 	}
-	fixtures, err := store.NewFixtures()
-	if err != nil {
-		logger.Error("no se pudieron cargar los fixtures", "servicio", serviceName, "version", version, "error", err.Error())
-		os.Exit(1)
-	}
 	database, err := store.OpenPostgres(config.databaseURL)
 	if err != nil {
 		logger.Error("DATABASE_URL no permite configurar PostgreSQL", "servicio", serviceName, "version", version)
@@ -57,7 +51,7 @@ func main() {
 	if docsDir == "" {
 		docsDir = "/docs"
 	}
-	svc := service.New(fixtures, database)
+	svc := service.New(database)
 	if config.notificationsURL != "" {
 		sender, err := notificaciones.NewSender(config.notificationsURL, config.notificationsRecipient)
 		if err != nil {
@@ -77,8 +71,9 @@ func main() {
 		}
 	}
 	handler := api.NewWithAuthorizer(svc, authorizer, config.frontendURL, config.cookieName)
+	addr := ":" + config.port
 	server := &http.Server{
-		Addr:              ":8080",
+		Addr:              addr,
 		Handler:           routes(handler, config.env, docsDir, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -91,7 +86,7 @@ func main() {
 		defer cancel()
 		_ = server.Shutdown(shutdown)
 	}()
-	logger.Info("servicio iniciado", "servicio", serviceName, "version", version, "entorno", config.env, "direccion", ":8080")
+	logger.Info("servicio iniciado", "servicio", serviceName, "version", version, "entorno", config.env, "direccion", addr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logger.Error("error al detener el servidor HTTP", "servicio", serviceName, "version", version, "error", err.Error())
 		os.Exit(1)

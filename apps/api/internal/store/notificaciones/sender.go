@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"strings"
 	"time"
 
 	"bookingms/internal/service"
@@ -18,46 +19,78 @@ import (
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2 -generate types,client -include-tags Notificaciones -package notificaciones -o client.gen.go ../../../../../contracts/externos/notificaciones.yaml
 
+// DefaultTimeout is the explicit HTTP timeout enforced on calls to Notificaciones (G10).
+const DefaultTimeout = 5 * time.Second
+
 type Sender struct {
 	client       *Client
 	destinatario openapiTypes.Email
+	timeout      time.Duration
 }
 
-func NewSender(baseURL, recipient string) (*Sender, error) {
+// NewSender creates a Notificaciones client with the default 5 s timeout.
+// fallbackRecipient may be empty if the caller JWT provides an email claim.
+func NewSender(baseURL, fallbackRecipient string) (*Sender, error) {
+	return NewSenderWithTimeout(baseURL, fallbackRecipient, DefaultTimeout)
+}
+
+func NewSenderWithTimeout(baseURL, fallbackRecipient string, timeout time.Duration) (*Sender, error) {
 	endpoint, err := url.Parse(baseURL)
 	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") ||
 		endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
 		return nil, errors.New("NOTIFICACIONES_URL debe ser una URL HTTP interna válida")
 	}
-	address, err := mail.ParseAddress(recipient)
-	if err != nil || address.Address != recipient {
-		return nil, errors.New("NOTIFICACIONES_DEMO_DESTINATARIO debe ser un correo válido")
+	var recipient openapiTypes.Email
+	if strings.TrimSpace(fallbackRecipient) != "" {
+		address, err := mail.ParseAddress(fallbackRecipient)
+		if err != nil || address.Address != fallbackRecipient {
+			return nil, errors.New("NOTIFICACIONES_DEMO_DESTINATARIO debe ser un correo válido")
+		}
+		recipient = openapiTypes.Email(fallbackRecipient)
+	}
+	if timeout <= 0 {
+		timeout = DefaultTimeout
 	}
 	client, err := NewClient(baseURL, WithHTTPClient(&http.Client{
-		Timeout:       5 * time.Second,
+		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}))
 	if err != nil {
 		return nil, err
 	}
-	return &Sender{client: client, destinatario: openapiTypes.Email(recipient)}, nil
+	return &Sender{client: client, destinatario: recipient, timeout: timeout}, nil
 }
 
 func (s *Sender) Confirm(ctx context.Context, confirmation service.Confirmation) error {
+	destinatario := s.destinatario
+	if trimmed := strings.TrimSpace(confirmation.Recipient); trimmed != "" {
+		if address, err := mail.ParseAddress(trimmed); err == nil && address.Address == trimmed {
+			destinatario = openapiTypes.Email(trimmed)
+		}
+	}
+	if destinatario == "" {
+		return errors.New("no hay destinatario de correo disponible para Notificaciones")
+	}
+
+	reqCtx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+
 	key := openapiTypes.UUID(confirmation.IdempotencyKey)
-	response, err := s.client.PostApiV1Notificaciones(ctx, &PostApiV1NotificacionesParams{
+	response, err := s.client.PostApiV1Notificaciones(reqCtx, &PostApiV1NotificacionesParams{
 		IdempotencyKey: &key,
 		XRequestId:     &confirmation.RequestID,
 	}, NotificacionRequest{
-		Destinatario: s.destinatario,
+		Destinatario: destinatario,
 		Asunto:       "Confirmación de reserva",
 		Cuerpo:       fmt.Sprintf("Su reserva para el bloque %s a %s ha sido confirmada.", confirmation.StartAt, confirmation.EndAt),
 	}, func(_ context.Context, req *http.Request) error {
-		req.Header.Set("Authorization", confirmation.Authorization)
+		if confirmation.Authorization != "" {
+			req.Header.Set("Authorization", confirmation.Authorization)
+		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("error al contactar Notificaciones: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusCreated {

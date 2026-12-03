@@ -59,9 +59,9 @@ it('carga el catálogo de recursos y cambia el filtro de habilitación', async (
   )
   vi.stubGlobal('fetch', fetch)
   render(<ListaRecursos {...context} />)
-  await screen.findByText(resources.find((r) => r.enabled)!.name)
+  expect(await screen.findByText(resources.find((r) => r.enabled)!.name)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'false' } })
-  await screen.findByText(resources.find((r) => !r.enabled)!.name)
+  expect(await screen.findByText(resources.find((r) => !r.enabled)!.name)).toBeTruthy()
 })
 it('confirma la cancelación desde el detalle', async () => {
   vi.stubGlobal(
@@ -77,7 +77,7 @@ it('confirma la cancelación desde el detalle', async () => {
       name: 'Confirmar cancelación',
     }),
   )
-  await screen.findByText('Reserva cancelada')
+  expect(await screen.findByText('Reserva cancelada')).toBeTruthy()
 })
 it('selecciona un bloque y confirma desde el formulario', async () => {
   const slot = { startAt: '2026-11-05T12:00:00Z', endAt: '2026-11-05T13:00:00Z' }

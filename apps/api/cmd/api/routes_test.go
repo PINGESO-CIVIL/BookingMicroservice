@@ -18,15 +18,11 @@ import (
 
 func testRoutes(t *testing.T, env, docsDir string, logger *slog.Logger) http.Handler {
 	t.Helper()
-	fixtures, err := store.NewFixtures()
-	if err != nil {
-		t.Fatal(err)
-	}
 	database, err := store.OpenPostgres("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return routes(api.New(service.New(fixtures, database)), env, docsDir, logger)
+	return routes(api.New(service.New(database)), env, docsDir, logger)
 }
 
 func TestRoutesWithoutDatabase(t *testing.T) {
@@ -37,7 +33,7 @@ func TestRoutesWithoutDatabase(t *testing.T) {
 	}{
 		{"/healthz", http.StatusOK},
 		{"/readyz", http.StatusServiceUnavailable},
-		{"/api/v1/reservas", http.StatusOK},
+		{"/api/v1/reservas", http.StatusServiceUnavailable},
 	} {
 		request := httptest.NewRequest(http.MethodGet, tc.path, nil)
 		request.Header.Set("Authorization", "Bearer demo-user")
@@ -87,22 +83,26 @@ func TestObservabilityLogging(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	handler := testRoutes(t, "test", t.TempDir(), logger)
 
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/reservas?token=token-en-query",
+		strings.NewReader("{\"password\":\"secreto-en-cuerpo\"}"))
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer secreto-no-loguear")
 	req.AddCookie(&http.Cookie{Name: "sesion", Value: "cookie-secreta"})
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 
-	if res.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", res.Code)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", res.Code)
 	}
 	reqID := res.Header().Get("X-Request-Id")
 	if reqID == "" {
 		t.Fatal("se esperaba X-Request-Id generado en la respuesta")
 	}
 	raw := buf.String()
-	if strings.Contains(raw, "secreto-no-loguear") || strings.Contains(raw, "cookie-secreta") {
-		t.Fatalf("el log no debe exponer tokens ni cookies: %s", raw)
+	for _, secret := range []string{"secreto-no-loguear", "cookie-secreta", "token-en-query", "secreto-en-cuerpo"} {
+		if strings.Contains(raw, secret) {
+			t.Fatalf("el log expuso un valor sensible: %s", raw)
+		}
 	}
 	var entry map[string]any
 	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {

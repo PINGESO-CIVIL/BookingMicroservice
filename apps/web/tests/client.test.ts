@@ -29,23 +29,26 @@ it('envía el cuerpo y la clave de idempotencia de la creación', async () => {
   expect(request.headers.has('Authorization')).toBe(false)
   expect(await request.json()).toEqual(body)
 })
-it('conserva el código y el identificador de un conflicto', async () => {
+it('conserva el código y el identificador de un conflicto RFC 9457', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          error: {
-            code: 'RESERVATION_VERSION_CONFLICT',
-            message: 'Recarga la reserva.',
-            requestId: 'request-1',
-          },
+          type: 'about:blank',
+          title: 'Conflicto de estado o concurrencia',
+          status: 409,
+          detail: 'Recarga la reserva.',
+          instance: `/api/v1/reservas/${reservation}/cancelaciones`,
+          code: 'RESERVATION_VERSION_CONFLICT',
+          requestId: 'request-1',
         }),
-        { status: 409 },
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
       ),
     ),
   )
   await expect(cancelReservation(context, reservation, 1)).rejects.toMatchObject({
+    message: 'Recarga la reserva.',
     code: 'RESERVATION_VERSION_CONFLICT',
     requestId: 'request-1',
   })

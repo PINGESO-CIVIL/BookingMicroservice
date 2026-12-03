@@ -2,7 +2,7 @@
 
 Microservicio genérico de reservas de recursos exclusivos de la Línea de Productos de Software (**LPS**), construido sobre la plantilla técnica base del curso (arquitectura Clean Architecture, contrato OpenAPI 3.1 API-first, microcomponentes React autocontenidos y versiones fijadas). Permite consultar disponibilidad, crear, modificar y cancelar reservas, así como administrar recursos, horarios semanales y bloqueos, integrándose por contrato con **Identidad** (JWT/JWKS) y **Notificaciones**.
 
-> **Estado actual (Hito 1):** el contrato OpenAPI, la infraestructura Compose, los microcomponentes y los controles de seguridad/calidad están activos; las 14 operaciones responden con datos simulados (fixtures). La lógica de exclusividad concurrente y persistencia real en PostgreSQL corresponden al **Hito 2**.
+> **Estado actual (Hito 2):** las 14 operaciones operan con lógica real persistida en PostgreSQL (exclusividad concurrente, idempotencia, control optimista de versión, auditoría en `bookingms.audit_log`, errores RFC 9457, validación JWT/JWKS e integración coordinada con Notificaciones), respaldadas por pruebas E2E sobre el binario real y controles de calidad/seguridad.
 
 ## Índice
 

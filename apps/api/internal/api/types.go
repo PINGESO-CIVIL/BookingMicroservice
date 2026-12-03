@@ -15,7 +15,6 @@ type ResourceDetail = demo.ResourceDetail
 type ResourceClosure = demo.ResourceClosure
 type Availability = demo.Availability
 type ErrorResponse = demo.ErrorResponse
-type Error = demo.Error
 type ErrorDetail = demo.ErrorDetail
 
 type CreateReservationRequest struct {

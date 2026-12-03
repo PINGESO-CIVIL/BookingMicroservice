@@ -14,11 +14,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type Authorizer func(authorization, permission string) (string, *service.Fault)
+type Authorizer func(authorization, permission string) (service.Principal, *service.Fault)
 
 type agendaClaims struct {
 	jwt.RegisteredClaims
 	Permissions []string `json:"permissions"`
+	Email       string   `json:"email,omitempty"`
 }
 
 // NewJWTAuthorizer validates tokens issued by the configured identity service.
@@ -41,20 +42,28 @@ func NewJWTAuthorizer(ctx context.Context, issuer, audience, jwksURL string) (Au
 func jwtAuthorizer(issuer, audience string, keyFunc jwt.Keyfunc) Authorizer {
 	parser := jwt.NewParser(jwt.WithIssuer(issuer), jwt.WithAudience(audience), jwt.WithExpirationRequired(),
 		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg(), jwt.SigningMethodRS256.Alg()}))
-	return func(header, permission string) (string, *service.Fault) {
+	return func(header, permission string) (service.Principal, *service.Fault) {
 		raw, ok := strings.CutPrefix(header, "Bearer ")
 		if !ok || raw == "" {
-			return "", &service.Fault{Example: "Unauthenticated"}
+			return service.Principal{}, &service.Fault{Code: "UNAUTHENTICATED", Message: "Se requiere autenticación."}
 		}
 		var claims agendaClaims
 		token, err := parser.ParseWithClaims(raw, &claims, keyFunc)
 		if err != nil || !token.Valid || claims.Subject == "" {
-			return "", &service.Fault{Example: "Unauthenticated"}
+			return service.Principal{}, &service.Fault{Code: "UNAUTHENTICATED", Message: "Se requiere autenticación."}
 		}
 		if !slices.Contains(claims.Permissions, permission) {
-			return "", &service.Fault{Example: "Forbidden"}
+			return service.Principal{}, &service.Fault{Code: "FORBIDDEN", Message: "Operación no autorizada."}
 		}
-		return claims.Subject, nil
+		iss := claims.Issuer
+		if iss == "" {
+			iss = issuer
+		}
+		return service.Principal{
+			Issuer:  iss,
+			Subject: claims.Subject,
+			Email:   claims.Email,
+		}, nil
 	}
 }
 

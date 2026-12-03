@@ -6,7 +6,9 @@
 .env
 .env.*
 !.env.example
-/spec/
+/spec/contratos
+/spec
+/scripts
 /docs/*
 !/docs/modos-de-falla.md
 !/docs/cambios-de-versiones.md

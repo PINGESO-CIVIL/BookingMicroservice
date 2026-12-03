@@ -3,3 +3,81 @@
 //   sqlc v1.29.0
 
 package repository
+
+import (
+	"database/sql"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type BookingmsAuditLog struct {
+	ID           uuid.UUID
+	OccurredAt   time.Time
+	ActorIssuer  string
+	ActorSubject string
+	Action       string
+	EntityType   string
+	EntityID     uuid.UUID
+	RequestID    sql.NullString
+	Details      json.RawMessage
+}
+
+type BookingmsIdempotencyKey struct {
+	ResponsibleIssuer  string
+	ResponsibleSubject string
+	IdempotencyKey     string
+	RequestHash        string
+	ReservationID      uuid.UUID
+	CreatedAt          time.Time
+}
+
+type BookingmsReservation struct {
+	ID                        uuid.UUID
+	ResourceID                uuid.UUID
+	ResponsibleIssuer         string
+	ResponsibleSubject        string
+	StartAt                   time.Time
+	EndAt                     time.Time
+	Status                    string
+	Attributes                json.RawMessage
+	CancellationNoticeSeconds int64
+	Version                   int64
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+}
+
+type BookingmsResource struct {
+	ID                        uuid.UUID
+	Name                      string
+	Enabled                   bool
+	TimeZone                  string
+	CancellationNoticeSeconds int64
+	MinDurationSeconds        int64
+	MaxDurationSeconds        int64
+	SlotDurationSeconds       int64
+	ExternalRefSystem         sql.NullString
+	ExternalRefID             sql.NullString
+	Attributes                json.RawMessage
+	Version                   int64
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+}
+
+type BookingmsResourceClosure struct {
+	ID         uuid.UUID
+	ResourceID uuid.UUID
+	StartAt    time.Time
+	EndAt      time.Time
+	Reason     string
+	CreatedAt  time.Time
+}
+
+type BookingmsResourceScheduleRule struct {
+	ID             uuid.UUID
+	ResourceID     uuid.UUID
+	DayOfWeek      int16
+	StartLocalTime string
+	EndLocalTime   string
+}
