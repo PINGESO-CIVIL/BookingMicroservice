@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/web/package.json apps/web/package.json
 RUN corepack enable && pnpm install --frozen-lockfile --ignore-scripts
+COPY .prettierrc.json ./
 COPY apps/web/ apps/web/
 COPY contracts/openapi.yaml contracts/openapi.yaml
 RUN pnpm --dir apps/web run contracts && pnpm --dir apps/web build
