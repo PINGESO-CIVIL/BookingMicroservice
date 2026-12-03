@@ -1,0 +1,17 @@
+.git
+.quality
+reports
+.scannerwork
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/.scannerwork
+apps/api/bin
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.log
+
+**/package-dist

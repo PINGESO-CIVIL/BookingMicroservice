@@ -4,11 +4,17 @@
 /.scannerwork/
 **/.scannerwork/
 .env
-.env.local
-.env.*.local
-/spec
+.env.*
+!.env.example
+/spec/
+/docs/*
+!/docs/modos-de-falla.md
+!/docs/cambios-de-versiones.md
+!/docs/sonar-local.md
 
 # Build outputs and future frontend dependencies.
-Backend/bin/
+apps/api/bin/
 node_modules/
 dist/
+
+apps/web/package-dist/
