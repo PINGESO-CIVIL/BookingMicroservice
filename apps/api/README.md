@@ -1,6 +1,6 @@
 # Backend de reservas
 
-BookingMS expone las 14 operaciones del Hito 1 con datos simulados. El ejecutable Go vive en `cmd/api`. El contenedor definido en `Dockerfile.migrate` ejecuta Goose directamente.
+BookingMS expone las 14 operaciones del contrato con lógica real persistida en PostgreSQL (Hito 2). El ejecutable Go vive en `cmd/api`. El contenedor definido en `Dockerfile.migrate` ejecuta Goose directamente.
 
 ## Capas
 
@@ -12,21 +12,21 @@ flowchart LR
     Handler --> Servicio
     Servicio --> Puerto["Interfaces del servicio"]
     Store -. implementa .-> Puerto
-    Store --> Fixtures["Fixtures inmutables"]
     Store --> Postgres["PostgreSQL de BookingMS"]
+    Store --> Notificaciones["Notificaciones (G10)"]
 ```
 
-- **Handler:** enruta, valida la entrada HTTP y traduce resultados y fallas a OpenAPI.
-- **Service:** decide escenarios, filtra, pagina y recorta disponibilidades. Declara las interfaces para leer datos y consultar disponibilidad de la base.
-- **Store:** carga fixtures y los ofrece por interfaces de solo lectura. Su adaptador PostgreSQL comprueba la conexión de `/readyz`.
-- **Tipos:** `internal/service/domain` contiene el modelo del dominio. `internal/service/demo` reúne los datos de lectura compartidos con el store y el transporte. El punto de entrada inyecta los adaptadores.
+- **Handler:** enruta, valida la entrada HTTP y JWT/JWKS, y traduce resultados y fallas a RFC 9457 (`application/problem+json`).
+- **Service:** aplica reglas de negocio, disponibilidad, políticas y coordinación de casos de uso sin depender de HTTP ni SQL.
+- **Store:** implementa la persistencia transaccional en PostgreSQL (`sqlc` en `internal/repository/`), auditoría en `bookingms.audit_log`, idempotencia y el cliente HTTP de Notificaciones (timeout de 5 s).
+- **Tipos:** `internal/service/domain` contiene el modelo y las reglas puras del dominio. `internal/service/demo` reúne los DTOs compartidos con el store y el transporte. El punto de entrada inyecta los adaptadores.
 
 ## Propiedad de datos y dependencias
 
-| Dato                                                           | Responsable          | Uso actual                                               |
-| -------------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
-| Reservas, recursos reservables, horarios, bloqueos y políticas | Agenda (BookingMS)   | Los fixtures simulan lecturas y respuestas de escritura. |
-| Envío del correo de confirmación de una nueva reserva          | Notificaciones (G10) | Agenda registra una simulación del envío en consola.     |
+| Dato                                                           | Responsable          | Uso actual                                                                           |
+| -------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------ |
+| Reservas, recursos reservables, horarios, bloqueos y políticas | Agenda (BookingMS)   | Persistencia real en PostgreSQL (`bookingms.*`) con auditoría y exclusividad `gist`. |
+| Envío del correo de confirmación de una nueva reserva          | Notificaciones (G10) | Llamada HTTP vía `NOTIFICACIONES_URL` con timeout de 5 s y rollback si G10 falla.    |
 
 Notificaciones es la única dependencia directa de Agenda según el documento de componentes de la sección. La demo usa actores simulados y el catálogo reservable de Agenda admite una referencia externa opcional. PostgreSQL es de uso exclusivo de Agenda.
 
@@ -65,7 +65,7 @@ En Compose, la API escucha en 8080 dentro del contenedor y se publica en [5191](
 - [Contrato OpenAPI](../../contracts/openapi.yaml)
 - [Modos de falla y verificaciones](../../docs/modos-de-falla.md)
 
-Con Compose saludable, ejecutar `go test -count=1 ./e2e` con `BOOKING_E2E_API_URL=http://127.0.0.1:5191`. La prueba compara la secuencia de reserva simulada con el golden de `e2e/testdata/`.
+Con Compose saludable, ejecutar `go test -count=1 ./e2e` con `BOOKING_E2E_API_URL=http://127.0.0.1:5191` (o sin esa variable para levantar PostgreSQL con Testcontainers). La prueba E2E compila y ejecuta el binario real y compara el reporte determinista con el golden de `e2e/testdata/flujo-persistido.golden.md`.
 
 La comprobación de disponibilidad usa la consulta de sqlc de `db/queries/health.sql`. `make sqlc` regenera el repositorio. La prueba con Testcontainers levanta PostgreSQL, aplica Goose y comprueba que la base pasa a estar disponible tras la migración.
 

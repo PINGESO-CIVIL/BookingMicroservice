@@ -1337,25 +1337,19 @@ info:
   contact:
     name: Equipo LPS
   description: |
-    Contrato inicial para documentación y respuestas simuladas. No representa
-    lógica real, persistencia de reservas en PostgreSQL ni autenticación de producción.
+    Contrato OpenAPI 3.1 del microservicio genérico de reservas BookingMS (Hito 2),
+    respaldado por lógica real persistida en PostgreSQL, validación JWT/JWKS,
+    auditoría transaccional, errores RFC 9457 y confirmación coordinada con
+    Notificaciones (G10).
 
     El responsable y el ámbito proceden de la identidad autenticada; cada usuario
     gestiona solo sus propias reservas. El cuerpo no permite sustituirlos.
-    El mecanismo de identidad de producción se definirá en el siguiente hito.
-
-    Las reglas descritas son obligaciones de la futura implementación. Los
-    ejemplos son escenarios prefijados: no calculan colisiones, no actualizan
-    estado y no garantizan coherencia entre peticiones independientes.
-    Las fechas ilustrativas no se desplazan con el reloj ni constituyen políticas
-    universales. En esta fase no hay llamadas a G10 ni correos reales.
 
     Los intervalos son [inicio, fin). Las fechas de entrada llevan zona explícita
     y las respuestas usan UTC. Las condiciones de cancelación originales se
     conservan incluso al modificar horario o recurso. Vencido el límite, la
     reserva sigue confirmada y mantiene su ocupación, sin poder cancelarse ni
-    cambiar horario o recurso. Estas comparaciones requieren lógica posterior;
-    no quedan demostradas por validar este archivo.
+    cambiar horario o recurso.
   title: API genérica de reservas LPS
   version: 0.4.0
 openapi: 3.1.0
@@ -2145,7 +2139,7 @@ paths:
 security:
   - BearerAuth: []
 servers:
-  - description: Servidor HTTP mock del Hito 1. Respuestas de demostración sin persistencia.
+  - description: Servidor HTTP de BookingMS con persistencia real en PostgreSQL.
     url: /
 tags:
   - description: Creación y gestión personal de reservas de un único recurso.

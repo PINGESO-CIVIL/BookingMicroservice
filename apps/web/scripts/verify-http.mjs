@@ -168,7 +168,8 @@ await callContract('delete', '/api/v1/recursos/{id}/bloqueos/{closureId}', `/api
 await callContract('get', '/api/v1/reservas', '/api/v1/reservas', { role: '', expected: 401 })
 await callContract('get', '/api/v1/admin/reservas', '/api/v1/admin/reservas', { role: 'demo-user', expected: 403 })
 
-assert.deepEqual([...covered].sort(), documented.sort(), 'Todas las operaciones del contrato OpenAPI deben verificarse.')
+const byName = (a, b) => a.localeCompare(b)
+assert.deepEqual([...covered].sort(byName), documented.sort(byName), 'Todas las operaciones del contrato OpenAPI deben verificarse.')
 
 const destination = new URL('../../../reports/demo/', import.meta.url)
 mkdirSync(destination, { recursive: true })
