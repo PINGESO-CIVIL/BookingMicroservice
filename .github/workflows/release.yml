@@ -6,6 +6,12 @@ on:
       - 'v*'
       - 'hito-*'
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Tag adicional para las imágenes en GHCR (ej. hito-2)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -37,17 +43,47 @@ jobs:
 
       - name: Construir y publicar imágenes api y migrate
         id: images
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
           SHA_SHORT="${GITHUB_SHA::7}"
           OWNER_LOWER=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
           API_IMAGE="${REGISTRY}/${OWNER_LOWER}/bookingms-api"
           MIGRATE_IMAGE="${REGISTRY}/${OWNER_LOWER}/bookingms-migrate"
+          SOURCE_LABEL="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
 
-          docker build --pull -f apps/api/Dockerfile --build-arg "VERSION=${SHA_SHORT}" -t "${API_IMAGE}:${SHA_SHORT}" .
-          docker build --pull -f apps/api/Dockerfile.migrate -t "${MIGRATE_IMAGE}:${SHA_SHORT}" .
+          EXTRA_TAG=""
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            EXTRA_TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_IMAGE_TAG}" ]]; then
+            if [[ ! "${INPUT_IMAGE_TAG}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]]; then
+              echo "image_tag inválido: ${INPUT_IMAGE_TAG}" >&2
+              exit 1
+            fi
+            EXTRA_TAG="${INPUT_IMAGE_TAG}"
+          fi
+
+          docker build --pull -f apps/api/Dockerfile \
+            --label "${SOURCE_LABEL}" \
+            --build-arg "VERSION=${SHA_SHORT}" \
+            -t "${API_IMAGE}:${SHA_SHORT}" \
+            -t "${API_IMAGE}:latest" .
+          docker build --pull -f apps/api/Dockerfile.migrate \
+            --label "${SOURCE_LABEL}" \
+            -t "${MIGRATE_IMAGE}:${SHA_SHORT}" \
+            -t "${MIGRATE_IMAGE}:latest" .
 
           docker push "${API_IMAGE}:${SHA_SHORT}"
+          docker push "${API_IMAGE}:latest"
           docker push "${MIGRATE_IMAGE}:${SHA_SHORT}"
+          docker push "${MIGRATE_IMAGE}:latest"
+
+          if [[ -n "${EXTRA_TAG}" ]]; then
+            docker tag "${API_IMAGE}:${SHA_SHORT}" "${API_IMAGE}:${EXTRA_TAG}"
+            docker tag "${MIGRATE_IMAGE}:${SHA_SHORT}" "${MIGRATE_IMAGE}:${EXTRA_TAG}"
+            docker push "${API_IMAGE}:${EXTRA_TAG}"
+            docker push "${MIGRATE_IMAGE}:${EXTRA_TAG}"
+          fi
 
           API_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${API_IMAGE}:${SHA_SHORT}")
           MIGRATE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${MIGRATE_IMAGE}:${SHA_SHORT}")
@@ -64,6 +100,7 @@ jobs:
           image-ref: ${{ steps.images.outputs.api_ref }}
           format: cyclonedx
           output: sbom-api.cdx.json
+          exit-code: '0'
 
       - name: Generar SBOM CycloneDX (migrate)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
@@ -72,6 +109,7 @@ jobs:
           image-ref: ${{ steps.images.outputs.migrate_ref }}
           format: cyclonedx
           output: sbom-migrate.cdx.json
+          exit-code: '0'
 
       - name: Firmar imágenes con Cosign (keyless OIDC)
         run: |
@@ -85,6 +123,7 @@ jobs:
             "${{ steps.images.outputs.migrate_digest }}"
 
       - name: Construir y publicar microcomponentes en GitHub Packages
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/hito-')
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
