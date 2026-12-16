@@ -1,2 +1,6 @@
 # Generado por Huma; CI verifica que coincida con la salida del generador.
 contracts/openapi.yaml
+
+# Mantener los contratos publicados por los proveedores sin reformatearlos.
+contracts/externos/notificaciones.yaml
+contracts/externos/usuarios-y-roles.yaml

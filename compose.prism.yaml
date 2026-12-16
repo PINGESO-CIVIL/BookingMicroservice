@@ -1,0 +1,22 @@
+services:
+  prism-notificaciones:
+    image: stoplight/prism:5.14.2
+    command: ['mock', '-h', '0.0.0.0', '/contracts/notificaciones.yaml']
+    volumes:
+      - ./contracts/externos:/contracts:ro
+    ports:
+      - '127.0.0.1:4010:4010'
+  prism-usuarios:
+    image: stoplight/prism:5.14.2
+    command: ['mock', '-h', '0.0.0.0', '/contracts/usuarios-y-roles.yaml']
+    volumes:
+      - ./contracts/externos:/contracts:ro
+    ports:
+      - '127.0.0.1:4011:4010'
+  backend:
+    environment:
+      NOTIFICACIONES_URL: http://prism-notificaciones:4010
+      NOTIFICACIONES_DEMO_DESTINATARIO: agenda@example.test
+    depends_on:
+      prism-notificaciones:
+        condition: service_started

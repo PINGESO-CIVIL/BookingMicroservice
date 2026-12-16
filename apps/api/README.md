@@ -28,13 +28,19 @@ flowchart LR
 | Reservas, recursos reservables, horarios, bloqueos y políticas | Agenda (BookingMS)   | Persistencia real en PostgreSQL (`bookingms.*`) con auditoría y exclusividad `gist`. |
 | Envío del correo de confirmación de una nueva reserva          | Notificaciones (G10) | Llamada HTTP vía `NOTIFICACIONES_URL` con timeout de 5 s y rollback si G10 falla.    |
 
-Notificaciones es la única dependencia directa de Agenda según el documento de componentes de la sección. La demo usa actores simulados y el catálogo reservable de Agenda admite una referencia externa opcional. PostgreSQL es de uso exclusivo de Agenda.
+### Proveedores simulados con Prism
 
-El cliente Go se genera con `npm run codegen:externos` desde la [copia del contrato de G10](../../contracts/externos/notificaciones.yaml), tomada del [commit publicado](https://github.com/PINGESO-CIVIL/notificaciones/blob/bb9982e7b5cef02756d067a84a87bf4aea0d890e/contracts/openapi.yaml).
+Desde la raíz, con el entorno local de desarrollo configurado:
 
-Para probar el envío, iniciar Prism desde la raíz con `npx @stoplight/prism-cli@5.14.2 mock contracts/externos/notificaciones.yaml`. Ejecutar Agenda con `API_ENV=dev`, identidad desactivada, `NOTIFICACIONES_URL=http://127.0.0.1:4010` y un correo de prueba en `NOTIFICACIONES_DEMO_DESTINATARIO`. Si Agenda corre en Compose con Prism en el host, usar `http://host.docker.internal:4010` y publicar Prism en una interfaz accesible desde el contenedor.
+```powershell
+docker compose -f docker-compose.yaml -f compose.prism.yaml up -d --build backend prism-notificaciones prism-usuarios
+Invoke-RestMethod http://127.0.0.1:4011/api/roles -Headers @{Authorization='Bearer demo-admin'}
+Invoke-RestMethod http://127.0.0.1:4010/api/v1/notificaciones -Method Post -ContentType application/json -Headers @{Authorization='Bearer demo-user'; Prefer='code=201'} -Body '{"destinatario":"agenda@example.test","asunto":"Reserva","cuerpo":"Reserva confirmada"}'
+```
 
-Agenda reenvía la cabecera de autorización y `X-Request-Id`. Envía una clave UUID estable derivada de la clave de idempotencia de Agenda y espera hasta cinco segundos. G10 debe responder con `201` y un estado de aceptación. Si G10 no confirma, Agenda responde `503`. La demo usa un destinatario fijo de prueba y credenciales simuladas. El envío con identidad y correo reales requiere la integración de producción.
+- [Notificaciones 1.1.0](../../contracts/externos/notificaciones.yaml) escucha en 4010. El backend usa la red interna de Compose y un correo de prueba. Regenerar el cliente con `npm run codegen:externos`. Agenda reenvía Authorization y X-Request-Id con una clave UUID estable. Acepta 201 o 200 por reintento si el estado es pendiente, enviado_mock o enviado. Ante fallo o timeout de 5 s, revierte la reserva y responde 503.
+- [Usuarios y Roles 0.2.0](../../contracts/externos/usuarios-y-roles.yaml) escucha en 4011 para consultar el contrato. Prism simula respuestas y no firma tokens. La validación criptográfica requiere llaves de prueba o el JWKS real por HTTPS.
+- Prism no almacena envíos ni garantiza idempotencia. Para volver al entorno habitual ejecutar `docker compose -f docker-compose.yaml -f compose.prism.yaml stop prism-usuarios prism-notificaciones` y luego `docker compose up -d backend`. PostgreSQL conserva su volumen.
 
 ## Modelos iniciales
 

@@ -43,7 +43,11 @@ func TestConfirmationThroughNotificationsContract(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
+		if count == 2 {
+			w.WriteHeader(http.StatusOK) // G10 devuelve la notificación original al reintentar.
+		} else {
+			w.WriteHeader(http.StatusCreated)
+		}
 		_, _ = w.Write([]byte(`{"estado":"enviado_mock"}`))
 	}))
 	defer g10.Close()
