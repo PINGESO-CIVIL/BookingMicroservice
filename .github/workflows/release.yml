@@ -114,10 +114,12 @@ jobs:
       - name: Firmar imágenes con Cosign (keyless OIDC)
         run: |
           docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -e DOCKER_CONFIG=/docker \
             -e COSIGN_YES=true \
             -e ACTIONS_ID_TOKEN_REQUEST_URL \
             -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            -v "$HOME/.docker:/root/.docker:ro" \
+            -v "$HOME/.docker:/docker:ro" \
             "ghcr.io/sigstore/cosign/cosign:${COSIGN_VERSION}" sign \
             "${{ steps.images.outputs.api_digest }}" \
             "${{ steps.images.outputs.migrate_digest }}"
