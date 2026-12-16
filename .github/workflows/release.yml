@@ -115,6 +115,7 @@ jobs:
         run: |
           docker run --rm \
             -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
             -e DOCKER_CONFIG=/docker \
             -e COSIGN_YES=true \
             -e ACTIONS_ID_TOKEN_REQUEST_URL \
