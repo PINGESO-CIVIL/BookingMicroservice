@@ -76,7 +76,7 @@ func (s *Sender) Confirm(ctx context.Context, confirmation service.Confirmation)
 	defer cancel()
 
 	key := openapiTypes.UUID(confirmation.IdempotencyKey)
-	response, err := s.client.PostApiV1Notificaciones(reqCtx, &PostApiV1NotificacionesParams{
+	response, err := s.client.EnviarNotificacion(reqCtx, &EnviarNotificacionParams{
 		IdempotencyKey: &key,
 		XRequestId:     &confirmation.RequestID,
 	}, NotificacionRequest{
@@ -93,14 +93,14 @@ func (s *Sender) Confirm(ctx context.Context, confirmation service.Confirmation)
 		return fmt.Errorf("error al contactar Notificaciones: %w", err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusCreated {
+	if response.StatusCode != http.StatusCreated && response.StatusCode != http.StatusOK {
 		return fmt.Errorf("Notificaciones respondió HTTP %d", response.StatusCode)
 	}
 	var result NotificacionResponse
 	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&result); err != nil {
 		return fmt.Errorf("respuesta inválida de Notificaciones: %w", err)
 	}
-	if result.Estado == nil || (*result.Estado != Pendiente && *result.Estado != EnviadoMock && *result.Estado != Enviado) {
+	if result.Estado != Pendiente && result.Estado != EnviadoMock && result.Estado != Enviado {
 		return errors.New("Notificaciones no confirmó la solicitud de envío")
 	}
 	return nil
