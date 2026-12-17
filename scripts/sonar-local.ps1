@@ -96,9 +96,19 @@ function Invoke-ApiCoverage {
 function Get-AnalysisRevision {
     $revision = git -C $RepoRoot rev-parse HEAD
     if ($LASTEXITCODE -ne 0) { throw "No se pudo identificar el commit para SonarQube." }
+    return $revision.Trim()
+}
+
+function Test-DirtyWorktree {
     $changes = git -C $RepoRoot status --porcelain
-    if ($LASTEXITCODE -ne 0 -or $changes) { throw "Confirma los cambios en Git antes de generar el análisis del Hito 2." }
-    return $revision
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo verificar el estado de Git." }
+    return [bool]$changes
+}
+
+function Get-CoverageMarker {
+    param([string]$Revision, [bool]$Dirty)
+    if ($Dirty) { return "$Revision-dirty" }
+    return $Revision
 }
 
 function Invoke-Coverage {
@@ -109,6 +119,10 @@ function Invoke-Coverage {
         New-Item -ItemType Directory -Force -Path $frontReportsDir | Out-Null
 
         $revision = Get-AnalysisRevision
+        $dirty = Test-DirtyWorktree
+        if ($dirty) {
+            Write-Warning "Hay cambios sin confirmar en Git; la cobertura reflejará el árbol de trabajo actual."
+        }
         $revisionFile = Join-Path $reportsDir "sonar-coverage-commit"
         if (Test-Path -LiteralPath $revisionFile) { Remove-Item -LiteralPath $revisionFile }
 
@@ -136,8 +150,9 @@ function Invoke-Coverage {
         }
         [System.IO.File]::WriteAllLines($lcovPath, $lcov, $utf8NoBom)
         if ((Get-AnalysisRevision) -ne $revision) { throw "HEAD cambió durante la generación de cobertura." }
-        [System.IO.File]::WriteAllText($revisionFile, $revision, $utf8NoBom)
-        Write-Host "Reportes de cobertura listos para $revision."
+        $marker = Get-CoverageMarker -Revision $revision -Dirty (Test-DirtyWorktree)
+        [System.IO.File]::WriteAllText($revisionFile, $marker, $utf8NoBom)
+        Write-Host "Reportes de cobertura listos para $marker."
     }
     finally {
         Pop-Location
@@ -155,11 +170,22 @@ function Invoke-Scan {
     }
 
     $revision = Get-AnalysisRevision
+    $dirty = Test-DirtyWorktree
+    $expectedMarker = Get-CoverageMarker -Revision $revision -Dirty $dirty
     $revisionFile = Join-Path $RepoRoot "reports/sonar-coverage-commit"
-    if (-not (Test-Path $revisionFile) -or (Get-Content $revisionFile -Raw) -ne $revision -or
+    if (-not (Test-Path $revisionFile) -or (Get-Content $revisionFile -Raw).Trim() -ne $expectedMarker -or
         -not (Test-Path (Join-Path $RepoRoot "reports/coverage.out")) -or
         -not (Test-Path (Join-Path $RepoRoot "reports/frontend/lcov.info"))) {
-        throw "Genera la cobertura de este commit con Coverage o Check."
+        throw "Genera la cobertura actual ejecutando Coverage o Check antes de escanear."
+    }
+
+    if ($dirty) {
+        Write-Warning "Hay cambios sin confirmar en Git; el análisis local se ejecutará sobre el árbol de trabajo actual."
+    }
+
+    $scannerArgs = @()
+    if (-not $dirty) {
+        $scannerArgs += "-Dsonar.scm.revision=$revision"
     }
 
     $previousToken = $env:SONAR_TOKEN
@@ -170,7 +196,7 @@ function Invoke-Scan {
             -w /usr/src `
             -e "SONAR_HOST_URL=http://host.docker.internal:9000" `
             -e SONAR_TOKEN `
-            $ScannerImage "-Dsonar.scm.revision=$revision"
+            $ScannerImage @scannerArgs
         if ($LASTEXITCODE -ne 0) { throw "El análisis de SonarQube o el Quality Gate falló." }
     }
     finally {
