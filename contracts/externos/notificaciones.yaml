@@ -1,3 +1,6 @@
+# Proveedor: notificaciones
+# Versión OpenAPI (info.version): 1.1.0
+# Origen (tag hito-2): https://github.com/PINGESO-CIVIL/notificaciones/blob/hito-2/contracts/openapi.yaml
 openapi: 3.1.0
 info:
   title: MS Notificaciones - Gateway de Correos y Alertas (Grupo 10)
@@ -39,7 +42,7 @@ paths:
       description: Retorna 200 si el proceso del servicio se encuentra vivo y respondiendo. No requiere autenticación.
       security: []
       responses:
-        '200':
+        "200":
           description: Servicio vivo
           content:
             text/plain:
@@ -56,14 +59,14 @@ paths:
       description: Retorna 200 si la base de datos PostgreSQL está conectada y lista para operar. No requiere autenticación.
       security: []
       responses:
-        '200':
+        "200":
           description: Base de datos lista
           content:
             text/plain:
               schema:
                 type: string
                 example: "ready"
-        '503':
+        "503":
           description: Base de datos no inicializada o no disponible
           content:
             text/plain:
@@ -86,32 +89,32 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/XRequestId'
+        - $ref: "#/components/parameters/XRequestId"
       responses:
-        '200':
+        "200":
           description: Lista de notificaciones obtenida exitosamente
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
+              $ref: "#/components/headers/XRequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/NotificacionResponse'
+                  $ref: "#/components/schemas/NotificacionResponse"
               example:
                 - id: "550e8400-e29b-41d4-a716-446655440000"
                   destinatario: "usuario@usach.cl"
                   asunto: "Confirmación de reserva"
                   cuerpo: "Su solicitud ha sido confirmada exitosamente."
-                  estado: "enviado_mock"
+                  estado: "enviado"
                   fecha_creacion: "2026-11-24T17:30:00Z"
-        '401':
-          $ref: '#/components/responses/NoAutenticado'
-        '403':
-          $ref: '#/components/responses/SinPermisos'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermisos"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     post:
       tags:
@@ -138,58 +141,58 @@ paths:
             type: string
             format: uuid
           example: "3f6c1b8e-2a4d-4e9b-9c1f-7d2e5a8b0c41"
-        - $ref: '#/components/parameters/XRequestId'
+        - $ref: "#/components/parameters/XRequestId"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/NotificacionRequest'
+              $ref: "#/components/schemas/NotificacionRequest"
             example:
               destinatario: "usuario@usach.cl"
               asunto: "Confirmación de reserva"
               cuerpo: "Su solicitud ha sido confirmada exitosamente."
       responses:
-        '201':
+        "201":
           description: Notificación procesada y registrada exitosamente
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
+              $ref: "#/components/headers/XRequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NotificacionResponse'
+                $ref: "#/components/schemas/NotificacionResponse"
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 destinatario: "usuario@usach.cl"
                 asunto: "Confirmación de reserva"
                 cuerpo: "Su solicitud ha sido confirmada exitosamente."
-                estado: "enviado_mock"
+                estado: "enviado"
                 fecha_creacion: "2026-11-24T17:30:00Z"
-        '200':
+        "200":
           description: Reintento idempotente. La `Idempotency-Key` ya había sido procesada; se retorna la notificación original sin reenviar el correo.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/XRequestId'
+              $ref: "#/components/headers/XRequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NotificacionResponse'
+                $ref: "#/components/schemas/NotificacionResponse"
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 destinatario: "usuario@usach.cl"
                 asunto: "Confirmación de reserva"
                 cuerpo: "Su solicitud ha sido confirmada exitosamente."
-                estado: "enviado_mock"
+                estado: "enviado"
                 fecha_creacion: "2026-11-24T17:30:00Z"
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/NoAutenticado'
-        '403':
-          $ref: '#/components/responses/SinPermisos'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NoAutenticado"
+        "403":
+          $ref: "#/components/responses/SinPermisos"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 components:
   securitySchemes:
@@ -268,9 +271,9 @@ components:
           example: "Su solicitud ha sido confirmada exitosamente."
         estado:
           type: string
-          enum: [pendiente, enviado_mock, enviado, fallido]
+          enum: [pendiente, enviado, fallido]
           description: Estado del despacho del correo
-          example: "enviado_mock"
+          example: "enviado"
         fecha_creacion:
           type: string
           format: date-time
@@ -306,7 +309,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ProblemaRFC9457'
+            $ref: "#/components/schemas/ProblemaRFC9457"
           example:
             type: "about:blank"
             title: "Datos de entrada inválidos"
@@ -318,7 +321,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ProblemaRFC9457'
+            $ref: "#/components/schemas/ProblemaRFC9457"
           example:
             type: "about:blank"
             title: "No autenticado"
@@ -330,7 +333,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ProblemaRFC9457'
+            $ref: "#/components/schemas/ProblemaRFC9457"
           example:
             type: "about:blank"
             title: "Sin permisos"
@@ -342,7 +345,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ProblemaRFC9457'
+            $ref: "#/components/schemas/ProblemaRFC9457"
           example:
             type: "about:blank"
             title: "Error interno"

@@ -54,11 +54,25 @@ function Editor({ context }: { context: AgendaContext }) {
     />
   )
 }
-export function AgendaDemo() {
+export function AgendaDemo({
+  session,
+  onLogout,
+}: {
+  session?: { correo: string; permisos: readonly string[] }
+  onLogout?: () => void
+}) {
   const navigate = useNavigate()
-  const [admin, setAdmin] = useState(false)
+  const [demoAdmin, setAdmin] = useState(false)
+  const canAdminReservations = session
+    ? session.permisos.includes('reservas:administrar')
+    : demoAdmin
+  const canAdminResources = session
+    ? session.permisos.includes('recursos:administrar')
+    : demoAdmin
   const context: AgendaContext = {
-    demoRole: admin ? 'admin' : 'user',
+    ...(session
+      ? { permissions: session.permisos }
+      : { demoRole: demoAdmin ? 'admin' : 'user' }),
     baseUrl: import.meta.env.VITE_API_BASE_URL ?? '/',
   }
   function changeRole(next: boolean) {
@@ -104,57 +118,77 @@ export function AgendaDemo() {
             </svg>
             Mis reservas
           </NavLink>
-          {admin && (
-            <>
-              <NavLink to="/administracion/reservas">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M2.5 4h11M2.5 8h11M2.5 12h7" />
-                </svg>
-                Reservas realizadas
-              </NavLink>
-              <NavLink to="/recursos">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="2" y="2" width="5" height="5" rx="1" />
-                  <rect x="9" y="2" width="5" height="5" rx="1" />
-                  <rect x="2" y="9" width="5" height="5" rx="1" />
-                  <rect x="9" y="9" width="5" height="5" rx="1" />
-                </svg>
-                Recursos
-              </NavLink>
-            </>
+          {canAdminReservations && (
+            <NavLink to="/administracion/reservas">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2.5 4h11M2.5 8h11M2.5 12h7" />
+              </svg>
+              Reservas realizadas
+            </NavLink>
+          )}
+          {canAdminResources && (
+            <NavLink to="/recursos">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="2" width="5" height="5" rx="1" />
+                <rect x="9" y="2" width="5" height="5" rx="1" />
+                <rect x="2" y="9" width="5" height="5" rx="1" />
+                <rect x="9" y="9" width="5" height="5" rx="1" />
+              </svg>
+              Recursos
+            </NavLink>
           )}
         </nav>
-        <section className="agenda-demo-settings" aria-label="Sesión local de desarrollo">
-          <h2>Sesión local (dev)</h2>
-          <div className="agenda-role" role="group" aria-label="Rol de desarrollo">
-            <button type="button" aria-pressed={!admin} onClick={() => changeRole(false)}>
-              Usuario
+        {session ? (
+          <section className="agenda-demo-settings" aria-label="Sesión">
+            <h2>{session.correo}</h2>
+            <button className="agenda-session-button" type="button" onClick={onLogout}>
+              Cerrar sesión
             </button>
-            <button type="button" aria-pressed={admin} onClick={() => changeRole(true)}>
-              Admin.
-            </button>
-          </div>
-        </section>
+          </section>
+        ) : (
+          <section
+            className="agenda-demo-settings"
+            aria-label="Sesión local de desarrollo"
+          >
+            <h2>Sesión local (dev)</h2>
+            <div className="agenda-role" role="group" aria-label="Rol de desarrollo">
+              <button
+                type="button"
+                aria-pressed={!demoAdmin}
+                onClick={() => changeRole(false)}
+              >
+                Usuario
+              </button>
+              <button
+                type="button"
+                aria-pressed={demoAdmin}
+                onClick={() => changeRole(true)}
+              >
+                Admin.
+              </button>
+            </div>
+          </section>
+        )}
       </aside>
       <main className="agenda-main">
         <div className="agenda-content">
@@ -214,7 +248,7 @@ export function AgendaDemo() {
             <Route
               path="/administracion/reservas"
               element={
-                admin ? (
+                canAdminReservations ? (
                   <>
                     <PageHeading
                       title="Reservas realizadas"
@@ -230,7 +264,7 @@ export function AgendaDemo() {
             <Route
               path="/recursos"
               element={
-                admin ? (
+                canAdminResources ? (
                   <>
                     <PageHeading
                       title="Recursos"
@@ -250,7 +284,7 @@ export function AgendaDemo() {
             <Route
               path="/recursos/nuevo"
               element={
-                admin ? (
+                canAdminResources ? (
                   <>
                     <PageHeading
                       title="Crear recurso"
@@ -266,7 +300,7 @@ export function AgendaDemo() {
             <Route
               path="/recursos/:id"
               element={
-                admin ? (
+                canAdminResources ? (
                   <>
                     <PageHeading
                       title="Administrar recurso"

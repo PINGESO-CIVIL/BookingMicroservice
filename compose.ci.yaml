@@ -1,0 +1,30 @@
+# Conserva el entorno aislado de las pruebas existentes.
+services:
+  usuarios-roles-db:
+    profiles: [proveedores]
+  usuarios-roles-migrate:
+    profiles: [proveedores]
+  usuarios-roles-api:
+    profiles: [proveedores]
+  identidad-jwks:
+    profiles: [proveedores]
+  prism-notificaciones:
+    profiles: [proveedores]
+  backend:
+    environment:
+      AUTH_JWKS_URL: ''
+      AUTH_COOKIE_NAME: ''
+      BOOKING_JWT_ISSUER: ''
+      BOOKING_JWT_AUDIENCE: ''
+      NOTIFICACIONES_URL: ''
+      SSL_CERT_FILE: ''
+    volumes: !reset []
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+  frontend:
+    build:
+      args:
+        VITE_AUTH_REAL: 'false'
+    environment:
+      USUARIOS_ROLES_URL: ''

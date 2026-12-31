@@ -11,6 +11,6 @@ import '@pingeso-civil/agenda-ui/styles.css'
 ;<ListaReservas baseUrl="/" onOpen={abrirReserva} />
 ```
 
-Desde la raíz, instalar con `pnpm install --frozen-lockfile` y ejecutar `pnpm --dir apps/web dev`. La app local monta los componentes con MSW. Con `VITE_MOCK_API=false` usa el proxy de Vite hacia la API de Compose en el puerto 5191. Las pruebas Playwright que verifican HTTP esperan esa API levantada.
+Desde la raíz, instalar con `pnpm install --frozen-lockfile` y ejecutar `pnpm --dir apps/web dev`. La aplicación usa el proxy de Vite hacia la API de Compose en el puerto 5191. Las pruebas Playwright que verifican HTTP esperan esa API levantada.
 
 `pnpm --dir apps/web build:package` compila la librería. `pnpm --dir apps/web pack` crea el archivo instalable para probarlo de forma local. La publicación remota depende del registro acordado por el curso.

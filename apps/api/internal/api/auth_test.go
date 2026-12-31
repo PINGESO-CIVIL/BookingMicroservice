@@ -27,7 +27,7 @@ func TestSessionCookie(t *testing.T) {
 		claims := agendaClaims{RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: "identity", Audience: jwt.ClaimStrings{"agenda"}, Subject: "user-001",
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(lifetime)),
-		}, Permissions: []string{permission}}
+		}, Permisos: []string{permission}}
 		token, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(privateKey)
 		if err != nil {
 			t.Fatal(err)

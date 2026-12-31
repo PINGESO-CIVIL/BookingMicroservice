@@ -29,18 +29,31 @@ func main() {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 15 * time.Second
-	proxy := &httputil.ReverseProxy{
-		Rewrite: func(request *httputil.ProxyRequest) {
-			request.SetURL(backend)
-			request.SetXForwarded()
-		},
-		Transport: transport,
+	newProxy := func(target *url.URL) *httputil.ReverseProxy {
+		return &httputil.ReverseProxy{
+			Rewrite: func(request *httputil.ProxyRequest) {
+				request.SetURL(target)
+				request.SetXForwarded()
+			},
+			Transport: transport,
+		}
 	}
 	root := http.Dir("/app/dist")
 	static := http.FileServer(root)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
-	mux.Handle("/api/", proxy)
+	mux.Handle("/api/", newProxy(backend))
+	if identityURL := os.Getenv("USUARIOS_ROLES_URL"); identityURL != "" {
+		identity, err := url.Parse(identityURL)
+		if err != nil || identity.Hostname() == "" || (identity.Scheme != "http" && identity.Scheme != "https") ||
+			identity.User != nil || identity.Path != "" || identity.RawQuery != "" || identity.Fragment != "" {
+			log.Fatal("USUARIOS_ROLES_URL debe ser un origen HTTP válido")
+		}
+		proxy := newProxy(identity)
+		mux.Handle("POST /api/sesiones", proxy)
+		mux.Handle("GET /api/sesiones/actual", proxy)
+		mux.Handle("DELETE /api/sesiones/actual", proxy)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")

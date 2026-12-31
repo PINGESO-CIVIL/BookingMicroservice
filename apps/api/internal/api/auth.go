@@ -18,6 +18,7 @@ type Authorizer func(authorization, permission string) (service.Principal, *serv
 
 type agendaClaims struct {
 	jwt.RegisteredClaims
+	Permisos    []string `json:"permisos"`
 	Permissions []string `json:"permissions"`
 	Email       string   `json:"email,omitempty"`
 }
@@ -52,7 +53,11 @@ func jwtAuthorizer(issuer, audience string, keyFunc jwt.Keyfunc) Authorizer {
 		if err != nil || !token.Valid || claims.Subject == "" {
 			return service.Principal{}, &service.Fault{Code: "UNAUTHENTICATED", Message: "Se requiere autenticación."}
 		}
-		if !slices.Contains(claims.Permissions, permission) {
+		permissions := claims.Permisos
+		if permissions == nil {
+			permissions = claims.Permissions
+		}
+		if !slices.Contains(permissions, permission) {
 			return service.Principal{}, &service.Fault{Code: "FORBIDDEN", Message: "Operación no autorizada."}
 		}
 		iss := claims.Issuer

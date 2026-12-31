@@ -1,3 +1,6 @@
+# Proveedor: usuarios-roles
+# Versión OpenAPI (info.version): 0.2.0
+# Origen (tag hito-2): https://github.com/PINGESO-CIVIL/usuarios-roles/blob/hito-2/contracts/openapi.yaml
 components:
   schemas:
     AsignacionRoles:

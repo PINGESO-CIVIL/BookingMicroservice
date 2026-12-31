@@ -6,6 +6,7 @@ RUN corepack enable && pnpm install --frozen-lockfile --ignore-scripts
 COPY .prettierrc.json ./
 COPY apps/web/ apps/web/
 COPY contracts/openapi.yaml contracts/openapi.yaml
+ARG VITE_AUTH_REAL=false
 RUN pnpm --dir apps/web run contracts && pnpm --dir apps/web build
 
 FROM golang:1.26.12-alpine3.25@sha256:b82b693a5d1505a9addd21e8ffdd78df3911b2d2189f355418aa5cd13f3a7031 AS server

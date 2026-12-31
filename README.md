@@ -63,7 +63,7 @@ Según el control de seguridad de Trivy y govulncheck, algunas dependencias de p
 │   └── web/
 │       ├── src/api/            # tipos OpenAPI (schema.d.ts), cliente openapi-fetch y fixtures
 │       ├── src/componentes/    # microcomponentes React (<nombre>.tsx, <nombre>.api.ts, use-<nombre>.ts)
-│       ├── src/features/       # app demo local con mocks MSW (no se publica)
+│       ├── src/features/       # app demo local con API real (no se publica)
 │       └── tests/              # pruebas Vitest y E2E Playwright
 ├── contracts/
 │   ├── openapi.yaml            # contrato OpenAPI 3.1 generado y commiteado
@@ -103,7 +103,7 @@ Según el control de seguridad de Trivy y govulncheck, algunas dependencias de p
 - **Tailwind CSS (`4.3.3`) + Base UI (`1.6.0`)**: Estilos componibles con tokens CSS `--agenda-*` y primitivas accesibles.
 - **openapi-typescript (`7.13.0`) + openapi-fetch (`0.15.2`)**: Generación de tipos TypeScript (`src/api/schema.d.ts`) y cliente HTTP con `credentials: 'include'` y timeout de 5 s.
 - **TanStack Query (`5.101.4`) + React Hook Form (`7.83.0`)**: Estado remoto y formularios.
-- **MSW (`2.15.0`)**: Mocks de desarrollo local para montar y probar microcomponentes en aislamiento.
+- **MSW (`2.15.0`)**: Simulación HTTP en pruebas unitarias.
 - **Vitest (`4.1.10`) + Playwright (`1.62.0`)**: Pruebas unitarias, de componentes y E2E en Chromium.
 
 #### Base de Datos, Calidad, Seguridad y Contratos
@@ -231,7 +231,7 @@ Por ello, se retiraron los pasos de SonarCloud de `.github/workflows/ci.yml` y e
 
 - `make generate`: Ejecuta `sqlc`, `oapi-codegen` (contratos externos) y `pnpm codegen` (`contracts/openapi.yaml` + `schema.d.ts`).
 - `make sqlc`: Regenera `apps/api/internal/repository/` con `sqlc@v1.29.0`.
-- `make externos`: Regenera el cliente Go de Notificaciones con `oapi-codegen@v2.8.2`.
+- `make externos`: Regenera el cliente Go de Notificaciones y los tipos TypeScript del cliente de Usuarios y Roles.
 - `make migrate`: Aplica migraciones en `apps/api/db/migrations/` con `goose@v3.24.1`.
 - `pnpm verify`: Ejecuta `lint` (`oxlint --deny-warnings`), `typecheck`, `test` y `build` de `apps/web`.
 - `pnpm test:api`: Ejecuta `go test ./...` en `apps/api`.
