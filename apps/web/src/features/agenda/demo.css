@@ -23,6 +23,55 @@ body {
   margin: 0;
 }
 
+.agenda-login {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+}
+
+.agenda-login form {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 390px);
+  padding: 28px;
+  border: 1px solid var(--demo-border);
+  border-radius: 12px;
+  background: var(--demo-surface);
+}
+
+.agenda-login h1 {
+  font-size: 1.4rem;
+}
+
+.agenda-login label {
+  display: grid;
+  gap: 6px;
+}
+
+.agenda-login input {
+  padding: 9px 12px;
+  border: 1px solid var(--demo-border-strong);
+  border-radius: 6px;
+}
+
+.agenda-session-button {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--demo-accent);
+  color: white;
+  cursor: pointer;
+}
+
+.agenda-session-button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.agenda-session-error {
+  color: #991b1b;
+}
+
 .agenda-demo {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);

@@ -5,6 +5,8 @@ x-database-client: &database-client
   PGPASSWORD: ${BOOKING_DB_PASSWORD:?Configura BOOKING_DB_PASSWORD en .env}
   TZ: America/Santiago
 
+x-database-url: &database-url postgres://usuarios_roles:${USUARIOS_ROLES_DB_PASSWORD:?Define USUARIOS_ROLES_DB_PASSWORD}@usuarios-roles-db:5432/usuarios_roles?sslmode=disable
+
 services:
   postgres:
     image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
@@ -47,13 +49,20 @@ services:
       API_PORT: '8080'
       API_ENV: ${API_ENV:?Configura API_ENV en .env}
       FRONTEND_URL: ${FRONTEND_URL:?Configura FRONTEND_URL en .env}
-      BOOKING_JWT_ISSUER: ${BOOKING_JWT_ISSUER:-}
-      BOOKING_JWT_AUDIENCE: ${BOOKING_JWT_AUDIENCE:-}
-      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-}
-      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-}
-      NOTIFICACIONES_URL: ${NOTIFICACIONES_URL:-}
+      BOOKING_JWT_ISSUER: ${BOOKING_JWT_ISSUER:-pingeso-identidad}
+      BOOKING_JWT_AUDIENCE: ${BOOKING_JWT_AUDIENCE:-pingeso}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-https://identidad-jwks:8443/.well-known/jwks.json}
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-sesion}
+      NOTIFICACIONES_URL: ${NOTIFICACIONES_URL:-http://prism-notificaciones:4010}
       NOTIFICACIONES_DEMO_DESTINATARIO: ${NOTIFICACIONES_DEMO_DESTINATARIO:-}
+      SSL_CERT_FILE: /etc/bookingms/jwks-local.crt
+    volumes:
+      - ./.env.jwks.crt:/etc/bookingms/jwks-local.crt:ro
     depends_on:
+      identidad-jwks:
+        condition: service_started
+      prism-notificaciones:
+        condition: service_started
       migrate:
         condition: service_completed_successfully
     ports:
@@ -63,17 +72,80 @@ services:
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
 
+  usuarios-roles-db:
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    environment:
+      POSTGRES_USER: usuarios_roles
+      POSTGRES_PASSWORD: ${USUARIOS_ROLES_DB_PASSWORD:?Define USUARIOS_ROLES_DB_PASSWORD}
+      POSTGRES_DB: usuarios_roles
+    volumes:
+      - usuarios_roles_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, usuarios_roles, -d, usuarios_roles]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  usuarios-roles-migrate:
+    image: ghcr.io/pingeso-civil/usuarios-roles-migrate:7ff3f26
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      usuarios-roles-db:
+        condition: service_healthy
+
+  usuarios-roles-api:
+    image: ghcr.io/pingeso-civil/usuarios-roles-api:7ff3f26
+    environment:
+      API_PORT: '8080'
+      API_ENV: test
+      DATABASE_URL: *database-url
+      FRONTEND_URL: ${FRONTEND_URL:?Configura FRONTEND_URL en .env}
+      TZ: America/Santiago
+      JWT_EMISOR: pingeso-identidad
+      JWT_AUDIENCIA: pingeso
+      JWT_TTL: 15m
+      JWT_LLAVE_PRIVADA_ARCHIVO: /run/secrets/jwt
+    secrets:
+      - jwt
+    ports:
+      - '127.0.0.1:5161:8080'
+    depends_on:
+      usuarios-roles-migrate:
+        condition: service_completed_successfully
+
+  identidad-jwks:
+    depends_on:
+      usuarios-roles-api:
+        condition: service_started
+    image: nginx:1.28-alpine
+    configs:
+      - source: jwks_nginx
+        target: /etc/nginx/conf.d/default.conf
+    volumes:
+      - ./.env.jwks.crt:/etc/nginx/jwks.crt:ro
+      - ./.env.jwks.key:/etc/nginx/jwks.key:ro
+
+  prism-notificaciones:
+    image: stoplight/prism:5.14.2
+    command: ['mock', '-h', '0.0.0.0', '/contracts/notificaciones.yaml']
+    volumes:
+      - ./contracts/externos/notificaciones.yaml:/contracts/notificaciones.yaml:ro
+
   frontend:
     image: bookingms/frontend:demo
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        VITE_AUTH_REAL: 'true'
     depends_on:
       backend:
         condition: service_healthy
         restart: true
     environment:
       BOOKING_API_URL: http://backend:8080
+      USUARIOS_ROLES_URL: http://usuarios-roles-api:8080
     ports:
       - '127.0.0.1:5190:8080'
     read_only: true
@@ -81,5 +153,29 @@ services:
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
 
+secrets:
+  jwt:
+    file: ./.env.usuarios-roles.jwt.pem
+
+configs:
+  jwks_nginx:
+    content: |
+      server {
+        listen 8443 ssl;
+        server_name identidad-jwks;
+        ssl_certificate /etc/nginx/jwks.crt;
+        ssl_certificate_key /etc/nginx/jwks.key;
+
+        location = /.well-known/jwks.json {
+          proxy_pass http://usuarios-roles-api:8080;
+        }
+
+        location / {
+          return 404;
+        }
+      }
+
 volumes:
   bookingms_data:
+  usuarios_roles_data:
+    name: ${USUARIOS_ROLES_DATA_VOLUME:-bookingms-demo_usuarios_roles_data}

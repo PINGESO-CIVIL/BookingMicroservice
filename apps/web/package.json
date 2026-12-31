@@ -8,14 +8,14 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "contracts": "openapi-typescript ../../contracts/openapi.yaml -o src/api/schema.d.ts && prettier --write src/api/schema.d.ts && node scripts/fixtures.mjs && node scripts/mock-fixtures.mjs",
+    "contracts:externos": "openapi-typescript ../../contracts/externos/usuarios-y-roles.yaml -o src/api/usuarios-roles.d.ts && prettier --write src/api/usuarios-roles.d.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "verify:http": "node scripts/verify-http.mjs",
     "verify:swagger": "node scripts/verify-swagger.mjs",
     "build:package": "vite build --config vite.library.config.ts && tsc -p tsconfig.package.json && node scripts/package-types.mjs",
-    "prepack": "pnpm build:package",
-    "mocks:init": "msw init public"
+    "prepack": "pnpm build:package"
   },
   "engines": {
     "node": "22.22.0"

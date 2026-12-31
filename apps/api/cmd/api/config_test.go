@@ -25,6 +25,7 @@ func TestConfiguration(t *testing.T) {
 		{"DATABASE_URL", "8080", "America/Santiago", func(c *configuration) { c.databaseURL = "postgres://replace-with-secret@postgres/agenda" }},
 		{"FRONTEND_URL", "8080", "America/Santiago", func(c *configuration) { c.frontendURL = "https://agenda.example/path" }},
 		{"AUTH_JWKS_URL", "8080", "America/Santiago", func(c *configuration) { c.jwksURL = "" }},
+		{"AUTH_JWKS_URL sin HTTPS", "8080", "America/Santiago", func(c *configuration) { c.jwksURL = "http://usuarios-roles/.well-known/jwks.json" }},
 		{"AUTH_COOKIE_NAME", "8080", "America/Santiago", func(c *configuration) { c.cookieName = "" }},
 		{"BOOKING_JWT_ISSUER", "8080", "America/Santiago", func(c *configuration) { c.issuer = "" }},
 		{"BOOKING_JWT_AUDIENCE", "8080", "America/Santiago", func(c *configuration) { c.audience = "" }},
@@ -34,7 +35,7 @@ func TestConfiguration(t *testing.T) {
 			c := base
 			test.change(&c)
 			err := c.validate(test.port, test.zone)
-			if err == nil || !strings.Contains(err.Error(), test.name) || strings.Contains(err.Error(), "replace-with-secret") {
+			if err == nil || !strings.Contains(err.Error(), strings.Fields(test.name)[0]) || strings.Contains(err.Error(), "replace-with-secret") {
 				t.Fatalf("error inesperado: %v", err)
 			}
 		})

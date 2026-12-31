@@ -26,7 +26,6 @@ export default defineConfig({
     ? undefined
     : {
         command: 'pnpm dev --port 5180',
-        env: { VITE_MOCK_API: 'false' },
         url: baseURL,
         reuseExistingServer: !process.env.CI,
       },

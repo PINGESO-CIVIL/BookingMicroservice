@@ -2,7 +2,7 @@
   "name": "bookingms",
   "private": true,
   "scripts": {
-    "codegen:externos": "go -C apps/api generate ./internal/store/notificaciones",
+    "codegen:externos": "go -C apps/api generate ./internal/store/notificaciones && pnpm --dir apps/web run contracts:externos",
     "codegen": "go -C apps/api run ./cmd/openapi ../../contracts/openapi.yaml && pnpm --dir apps/web run contracts",
     "lint": "oxlint --deny-warnings apps/web/src apps/web/tests",
     "format": "prettier --write --ignore-unknown \"apps/web/**/*.{ts,tsx,css,json}\"",

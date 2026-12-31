@@ -20,18 +20,15 @@ import (
 
 // Defines values for NotificacionResponseEstado.
 const (
-	Enviado     NotificacionResponseEstado = "enviado"
-	EnviadoMock NotificacionResponseEstado = "enviado_mock"
-	Fallido     NotificacionResponseEstado = "fallido"
-	Pendiente   NotificacionResponseEstado = "pendiente"
+	Enviado   NotificacionResponseEstado = "enviado"
+	Fallido   NotificacionResponseEstado = "fallido"
+	Pendiente NotificacionResponseEstado = "pendiente"
 )
 
 // Valid indicates whether the value is a known member of the NotificacionResponseEstado enum.
 func (e NotificacionResponseEstado) Valid() bool {
 	switch e {
 	case Enviado:
-		return true
-	case EnviadoMock:
 		return true
 	case Fallido:
 		return true

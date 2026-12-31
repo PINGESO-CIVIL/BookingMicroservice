@@ -28,19 +28,39 @@ flowchart LR
 | Reservas, recursos reservables, horarios, bloqueos y políticas | Agenda (BookingMS)   | Persistencia real en PostgreSQL (`bookingms.*`) con auditoría y exclusividad `gist`. |
 | Envío del correo de confirmación de una nueva reserva          | Notificaciones (G10) | Llamada HTTP vía `NOTIFICACIONES_URL` con timeout de 5 s y rollback si G10 falla.    |
 
-### Proveedores simulados con Prism
+### Proveedores del Hito 3
 
-Desde la raíz, con el entorno local de desarrollo configurado:
+- [Notificaciones 1.1.0](../../contracts/externos/notificaciones.yaml). Configurar `NOTIFICACIONES_URL` con la URL base del proveedor. Ejecutar `pnpm codegen:externos` desde la raíz para regenerar el cliente. La confirmación reenvía el JWT, X-Request-Id e Idempotency-Key y exige HTTP 200 o 201 con estado pendiente o enviado.
+- [Usuarios y Roles 0.2.0](../../contracts/externos/usuarios-y-roles.yaml). La biblioteca keyfunc obtiene las claves públicas desde `AUTH_JWKS_URL` por HTTPS. Los tipos del cliente de sesiones del frontend se generan desde este contrato con `pnpm codegen:externos`. Configurar también `BOOKING_JWT_ISSUER`, `BOOKING_JWT_AUDIENCE` y `AUTH_COOKIE_NAME`.
 
-```powershell
-docker compose -f docker-compose.yaml -f compose.prism.yaml up -d --build backend prism-notificaciones prism-usuarios
-Invoke-RestMethod http://127.0.0.1:4011/api/roles -Headers @{Authorization='Bearer demo-admin'}
-Invoke-RestMethod http://127.0.0.1:4010/api/v1/notificaciones -Method Post -ContentType application/json -Headers @{Authorization='Bearer demo-user'; Prefer='code=201'} -Body '{"destinatario":"agenda@example.test","asunto":"Reserva","cuerpo":"Reserva confirmada"}'
+### Entorno local completo
+
+El Compose de la raíz levanta el frontend y backend de BookingMS, sus migraciones y PostgreSQL, Usuarios y Roles con su propia base, el proxy HTTPS de JWKS y Prism para Notificaciones.
+
+Desde Git Bash, con los archivos locales generados durante la prueba de identidad:
+
+```bash
+docker compose --env-file .env --env-file .env.usuarios-roles.local up -d --build --wait
+curl -fsS http://127.0.0.1:5190/healthz
+curl -fsS http://127.0.0.1:5191/readyz
 ```
 
-- [Notificaciones 1.1.0](../../contracts/externos/notificaciones.yaml) escucha en 4010. El backend usa la red interna de Compose y un correo de prueba. Regenerar el cliente con `npm run codegen:externos`. Agenda reenvía Authorization y X-Request-Id con una clave UUID estable. Acepta 201 o 200 por reintento si el estado es pendiente, enviado_mock o enviado. Ante fallo o timeout de 5 s, revierte la reserva y responde 503.
-- [Usuarios y Roles 0.2.0](../../contracts/externos/usuarios-y-roles.yaml) escucha en 4011 para consultar el contrato. Prism simula respuestas y no firma tokens. La validación criptográfica requiere llaves de prueba o el JWKS real por HTTPS.
-- Prism no almacena envíos ni garantiza idempotencia. Para volver al entorno habitual ejecutar `docker compose -f docker-compose.yaml -f compose.prism.yaml stop prism-usuarios prism-notificaciones` y luego `docker compose up -d backend`. PostgreSQL conserva su volumen.
+Para habilitar las dos cuentas de prueba, carga los roles mediante la API de Usuarios y Roles. Desde Git Bash, ingresa la contraseña documentada de `admin@dev.local` cuando se solicite:
+
+```bash
+read -rsp 'Contraseña del administrador de prueba: ' IDENTIDAD_ADMIN_PASSWORD
+printf '\n'
+IDENTIDAD_ADMIN_PASSWORD="$IDENTIDAD_ADMIN_PASSWORD" node apps/web/scripts/preparar-roles-agenda.mjs
+unset IDENTIDAD_ADMIN_PASSWORD
+```
+
+Inicia sesión en http://127.0.0.1:5190 con `usuario@dev.local` o `admin@dev.local`. Los permisos de las cuentas se agregan a través de sus roles, conservando los roles que ya tengan. Si configuraste otro origen en `FRONTEND_URL`, usa ese mismo origen para el navegador y exporta la variable antes de ejecutar el script.
+
+Para probar reservas con Prism, configura `NOTIFICACIONES_DEMO_DESTINATARIO=agenda@example.test` en `.env`. El JWT de esta versión del proveedor no incluye correo.
+
+[Usuarios de prueba del proveedor](https://github.com/PINGESO-CIVIL/usuarios-roles/blob/7ff3f26/docs/jwt-de-prueba.md)
+
+La validación con Notificaciones real sigue pendiente. [Notificaciones #13](https://github.com/PINGESO-CIVIL/notificaciones/issues/13)
 
 ## Modelos iniciales
 

@@ -100,7 +100,7 @@ func (s *Sender) Confirm(ctx context.Context, confirmation service.Confirmation)
 	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&result); err != nil {
 		return fmt.Errorf("respuesta inválida de Notificaciones: %w", err)
 	}
-	if result.Estado != Pendiente && result.Estado != EnviadoMock && result.Estado != Enviado {
+	if result.Estado != Pendiente && result.Estado != Enviado {
 		return errors.New("Notificaciones no confirmó la solicitud de envío")
 	}
 	return nil

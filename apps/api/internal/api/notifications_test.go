@@ -48,7 +48,7 @@ func TestConfirmationThroughNotificationsContract(t *testing.T) {
 		} else {
 			w.WriteHeader(http.StatusCreated)
 		}
-		_, _ = w.Write([]byte(`{"estado":"enviado_mock"}`))
+		_, _ = w.Write([]byte(`{"estado":"enviado"}`))
 	}))
 	defer g10.Close()
 

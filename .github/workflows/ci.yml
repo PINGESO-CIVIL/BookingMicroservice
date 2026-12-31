@@ -18,6 +18,8 @@ jobs:
   calidad:
     runs-on: ubuntu-24.04
     env:
+      COMPOSE_FILE: docker-compose.yaml:compose.ci.yaml
+      USUARIOS_ROLES_DB_PASSWORD: ci-unused-provider-password
       API_ENV: dev
       FRONTEND_URL: http://127.0.0.1:5190
       BOOKING_DB_PASSWORD: ci-ephemeral-postgres-password
