@@ -108,12 +108,17 @@ func TestRealBinaryEndToEnd(t *testing.T) {
 	cmd := exec.CommandContext(procCtx, binPath)
 	cmd.Stdout = serverLogs
 	cmd.Stderr = serverLogs
+	// This suite uses demo tokens. Override identity settings exported for the integrated stack.
 	cmd.Env = append(os.Environ(),
 		"API_ENV=dev",
 		fmt.Sprintf("API_PORT=%d", port),
 		"TZ=America/Santiago",
 		"DATABASE_URL="+dsn,
 		"FRONTEND_URL=http://127.0.0.1:5190",
+		"AUTH_JWKS_URL=",
+		"BOOKING_JWT_ISSUER=",
+		"BOOKING_JWT_AUDIENCE=",
+		"AUTH_COOKIE_NAME=",
 		"NOTIFICACIONES_URL="+g10.URL,
 		"NOTIFICACIONES_DEMO_DESTINATARIO=e2e@usach.cl",
 	)
